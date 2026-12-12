@@ -11,7 +11,13 @@ tmpdir = Path(tempfile.mkdtemp()); snap = tmpdir / "snap.json"; server.SNAPSHOT 
 
 class FakeTavily:
     def __init__(self, *a, **k): pass
-    def search(self, q, **k): return {"results": [{"title": "T", "url": "https://example.com/a", "content": "x"}]}
+    def search(self, q, **k):
+        return {"results": [
+            {"title": "Official", "url": f"https://{k['include_domains'][0]}/a", "content": "x"},
+            {"title": "Unapproved", "url": "https://example.com/a", "content": "x"},
+        ]}
+    def extract(self, urls, **k):
+        return {"results": [{"url": urls[0], "raw_content": "Extracted official text"}]}
 def fake_claude(text):
     class Blk:  # includes a thinking block with no .text, like the real API
         pass
@@ -31,9 +37,9 @@ def run(text=None, tavily=FakeTavily):
     server._cache.update(t=0, data=None)
     return server.live(refresh=True)
 class Boom:
-    def __init__(self, *a, **k): raise RuntimeError("network down")
+    def __init__(self, *a, **k): raise RuntimeError("internal provider detail")
 
-VALID = json.dumps({"water_above_normal_ft": 2, "headline": "h", "advisories": ["x"], "closures": [{"road": "r", "note": "n"}], "confidence": "high"})
+VALID = json.dumps({"water_above_normal_ft": 2, "headline": "h", "advisories": ["x"], "closures": [{"road": "r", "note": "n", "source_id": 1}], "confidence": "high"})
 
 # 1 parsing: first object that matches the schema, not just the first object
 assert server.parse_json_object('x {"meta":1}\n' + VALID, server.Feed)["water_above_normal_ft"] == 2
@@ -45,6 +51,8 @@ for bad in ['{"closures":[{"road":"E","note":"F"}]', 'nothing', '{"meta":1}']:
 # 2 valid model output -> published, snapshot written atomically, no temp files left
 r = run(VALID)
 assert r["headline"] == "h" and "snapshot" not in r and r["fetched"]
+assert r["sources"][0]["method"] == "extract" and r["closures"][0]["source_id"] == 1
+assert not any("example.com" in source["url"] for source in r["sources"])
 assert json.loads(snap.read_text())["headline"] == "h" and not list(tmpdir.glob("*.tmp"))
 
 # 3 invalid model output never replaces the last good snapshot; user gets the labelled snapshot
@@ -57,6 +65,7 @@ invalid = {
   "absurd level": VALID.replace('"water_above_normal_ft": 2', '"water_above_normal_ft": 900'),
   "bool level": VALID.replace('"water_above_normal_ft": 2', '"water_above_normal_ft": true'),
   "bad confidence": VALID.replace('"high"', '"certain"'),
+    "unverified closure source": VALID.replace('"source_id": 1', '"source_id": 8'),
   "missing key": json.dumps({"headline": "only"}),
   "no json": "I could not find anything.",
 }
@@ -79,7 +88,7 @@ assert r["degraded"] is True and r["water_above_normal_ft"] is None, r   # missi
 # 5 valid snapshot + provider down -> labelled snapshot
 snap.write_text(json.dumps(GOOD))
 r = run(tavily=Boom)
-assert r["snapshot"] is True and r["water_above_normal_ft"] == 1.5 and r["error"] == "network down"
+assert r["snapshot"] is True and r["water_above_normal_ft"] == 1.5 and r["error"] == "Live conditions unavailable."
 
 # 6 interrupted write keeps the previous snapshot (atomic replace)
 before = snap.read_text()

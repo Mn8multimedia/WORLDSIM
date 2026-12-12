@@ -1,94 +1,105 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>South Florida Evacuation Overflow (static share)</title>
-<meta name="claude:search" content="Interactive map simulation of evacuation-route overflow in South Florida as sea level rises. Drag the water-level slider or use the Irma presets, then watch road capacity drop and evacuee jams form; run the 0 to 12 ft sweep and read the chokepoint table. Dark map-style tool, an exploratory reaction-diffusion traffic model with synthetic terrain.">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Enkai WorldSim | Miami Evacuation</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0b1118;color:#dbe6f0;font:14px/1.45 system-ui,Segoe UI,sans-serif;display:flex;height:100vh}
-#side{width:370px;padding:14px;overflow:auto;border-right:1px solid #1d2a38}
-#main{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;min-width:0}
-canvas{height:100%;max-width:100%;image-rendering:pixelated;border:1px solid #1d2a38;background:#06202f}
-h1{font-size:17px;margin:0 0 2px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#7fa3c0;margin:16px 0 6px}
-small,.muted{color:#8aa0b3}label{display:block;margin-top:8px}input[type=range]{width:100%}
-button{background:#1c5d8c;border:0;color:#fff;padding:7px 12px;border-radius:5px;cursor:pointer;margin:6px 6px 0 0}button:hover{background:#2677b3}
-.stat{display:flex;justify-content:space-between;border-bottom:1px solid #16222e;padding:3px 0}.stat b{font-variant-numeric:tabular-nums}
-.warn{color:#ff9d5c}ul{margin:4px 0;padding-left:18px}a{color:#6bb8f0}
+*{box-sizing:border-box}
+body{margin:0;background:#0a1018;color:#dbe6f0;font:14px/1.45 system-ui,Segoe UI,sans-serif}
+#workspace{display:grid;grid-template-columns:minmax(280px,320px) minmax(300px,1fr) minmax(245px,300px);height:100dvh}
+#side,#evidence{padding:18px;overflow:auto;background:#101925}
+#side{border-right:1px solid #243548}#evidence{border-left:1px solid #243548}
+#main{display:grid;grid-template-rows:auto minmax(160px,1fr) auto;gap:11px;padding:16px;min-width:0;min-height:0}
+#map{display:grid;place-items:center;min-height:0;background:#0a2639;border:1px solid #283e51;border-radius:10px;overflow:hidden}
+canvas{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;min-height:0}
+h1{font-size:27px;line-height:1.1;letter-spacing:-.045em;margin:0 0 6px}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#8fb4ce;margin:16px 0 6px}
+small,.muted{color:#a0b6c9}label{display:block;margin-top:8px}input[type=range]{width:100%}
+button,select{font:inherit;border:1px solid #395771;background:#182b3e;color:#e7f4ff;border-radius:6px;padding:6px 9px}
+button{cursor:pointer;margin:5px 4px 0 0}button:hover,button[aria-pressed=true]{background:#28516b}
+button:disabled{opacity:.45;cursor:default}button.primary{background:#59dac8;border-color:#59dac8;color:#0b2627;font-weight:700}
+.stat{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #283847;padding:3px 0}.stat b{font-variant-numeric:tabular-nums}
+.warn{color:#ff9d5c}ul{margin:4px 0;padding-left:18px}a{color:#83c7fa}
 .lg span{display:inline-block;width:10px;height:10px;margin:0 4px 0 8px;vertical-align:middle}
-</style></head><body>
-<div id="side">
-<h1>Evacuation Overflow</h1>
-<small>Reaction–diffusion on South Florida's evacuation road network as sea level rises. A = road capacity, B = evacuee density. Gray–Scott-style depletion (A is consumed by B², diffuses, and recovers) throttles flow toward the nearest reachable exit, so jams form and spread. Exploratory model (clearance index is relative to the chosen inflow, not a real-world rate): synthetic terrain, approximate road geometry, not validated for real decisions.</small>
-
-<h2>Live conditions (Tavily + Claude)</h2>
-<div id="live" class="muted">loading…</div>
-<button id="useLive" disabled>Apply live water level</button>
-
-<h2>Scenario</h2>
-<label>Water above normal: <b id="lvlv">3.0</b> ft<input id="lvl" type="range" min="0" max="12" step="0.25" value="3"></label>
-<label>Evacuee inflow: <b id="inv">0.08</b><input id="inflow" type="range" min="0.02" max="0.6" step="0.01" value="0.08"></label>
-<label>Capacity recovery f: <b id="fv">0.020</b><input id="f" type="range" min="0.01" max="0.08" step="0.001" value="0.02"></label>
-<label>Congestion sensitivity k: <b id="kv">2.0</b><input id="k" type="range" min="0.5" max="8" step="0.1" value="2"></label>
-<div style="margin-top:8px"><b>Historical presets</b> <span class="muted">(cited)</span><br><button id="irmaLo">Irma low: 4 ft</button><button id="irmaHi">Irma high: 6 ft</button></div><div id="presetsrc" class="muted"></div>
-<button id="run">Pause</button><button id="reset">Reset</button><button id="sweep">Sweep 0–12 ft</button>
-
-<h2>Metrics</h2>
-<div class="stat"><span>Road cells flooded</span><b id="m1">–</b></div>
-<div class="stat"><span>Network capacity left</span><b id="m2">–</b></div>
-<div class="stat"><span>Congested cells (overflow)</span><b id="m3">–</b></div>
-<div class="stat"><span>Evacuees stranded by water</span><b id="m4">–</b></div>
-<div class="stat"><span>Evacuated (reached exits)</span><b id="m5">–</b></div>
-<div class="stat"><span>Current-run clearance (relative)</span><b id="m6">–</b></div>
-<div id="sweepout" class="muted"></div>
-<h2>Chokepoints by jam duration</h2><div id="choke" class="muted">run the sim…</div>
-
-<h2>Test results</h2><details><summary>claude-code latest run (node + python suites)</summary><pre style="font-size:11px;white-space:pre-wrap"># claude-code test results
-Run at: 2026-12-12 15:09:47  commit: 423591c  branch: agent/claude-code/mvp
-
-## node tests/sim_test.mjs
-```
-┌─────────┬────┬─────────┬──────┬──────┬───────┬──────────┬─────┬───────┬─────────────────────────┐
-│ (index) │ L  │ flooded │ cap  │ cong │ idx   │ stranded │ inj │ evac  │ resid                   │
-├─────────┼────┼─────────┼──────┼──────┼───────┼──────────┼─────┼───────┼─────────────────────────┤
-│ 0       │ 0  │ 0       │ 1    │ 59   │ 0.594 │ 0        │ 700 │ 416.1 │ 0.00008833039782984997  │
-│ 1       │ 2  │ 0       │ 1    │ 59   │ 0.594 │ 0        │ 700 │ 416.1 │ 0.00008833039782984997  │
-│ 2       │ 4  │ 0       │ 0.96 │ 59   │ 0.594 │ 0        │ 700 │ 416.1 │ 0.00008833039782984997  │
-│ 3       │ 6  │ 233     │ 0.72 │ 59   │ 0.43  │ 140      │ 700 │ 300.9 │ 0.00010213696918981441  │
-│ 4       │ 8  │ 644     │ 0.28 │ 100  │ 0.198 │ 140      │ 700 │ 138.9 │ 0.000002082325693208986 │
-│ 5       │ 10 │ 1277    │ 0.14 │ 102  │ 0.114 │ 140      │ 700 │ 79.5  │ 0.000021907124391873367 │
-│ 6       │ 12 │ 1377    │ 0.08 │ 59   │ 0     │ 700      │ 700 │ 0     │ 0.00025424787219208156  │
-└─────────┴────┴─────────┴──────┴──────┴───────┴──────────┴─────┴───────┴─────────────────────────┘
-all exits closed: {
-  evac: 0,
-  inj: 700.0000000000459,
-  stranded: 699.9997040410188,
-  resid: 0.00029595902708479116,
-  exitsReachable: 0
-}
-sabotage residual (must be large): 283.8
-paused flood: { before: 0, closedOcc: 184.3, after: 275.7 }
-chokepoints @ 6 ft (flooded cells 233):
-┌─────────┬─────────────────────────────┬───────┬───────────┬──────────┬────────┬─────────┐
-│ (index) │ road                        │ cells │ firstStep │ jamSteps │ lat    │ lon     │
-├─────────┼─────────────────────────────┼───────┼───────────┼──────────┼────────┼─────────┤
-│ 0       │ &#x27;Rickenbacker/Key Biscayne&#x27; │ 21    │ 88        │ 24924    │ 25.76  │ -80.19  │
-│ 1       │ &#x27;MacArthur Cswy&#x27;            │ 15    │ 53        │ 19336    │ 25.77  │ -80.19  │
-│ 2       │ &#x27;A1A (beach)&#x27;               │ 11    │ 37        │ 10859    │ 25.8   │ -80.125 │
-│ 3       │ &#x27;US-1 (south)&#x27;              │ 9     │ 144       │ 7234     │ 25.755 │ -80.195 │
-│ 4       │ &#x27;I-95&#x27;                      │ 1     │ 79        │ 1421     │ 25.765 │ -80.19  │
-└─────────┴─────────────────────────────┴───────┴───────────┴──────────┴────────┴─────────┘
-PASS
-```
-
-## python -m uv run python tests/live_fallback_test.py
-```
-PASS
-```
-</pre></details>
-<h2>Legend</h2>
-<div class="lg"><span style="background:#0a3a55"></span>water<span style="background:#2a4a35"></span>land<span style="background:#18d0ff"></span>flooded<span style="background:#8895a3"></span>road<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div>
-<p class="muted">Origins: Miami Beach, Brickell, Key Biscayne, Keys. Exits: north (I-95/Turnpike) and west (Alligator Alley, Tamiami).</p>
-</div>
-<div id="main"><canvas id="c"></canvas></div>
-
+section{margin-bottom:10px}.subtitle{margin:0 0 12px}
+.panel{border:1px solid #2a4155;border-radius:9px;padding:10px 12px;background:#101e2c}
+.panel h2{margin-top:0}.maptools{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.maptools strong{font-size:16px}.maptools button{margin-top:0}
+.checks{display:grid;gap:3px}.checks label{display:flex;align-items:center;gap:7px;margin:0}.checks input{accent-color:#f98e9c}
+.compare{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.compare th,.compare td{text-align:right;padding:4px 5px;border-bottom:1px solid #223749}
+.compare th:first-child,.compare td:first-child{text-align:left}.compare tbody tr:last-child td{border-bottom:0}
+#cameraSelect{width:100%;margin-top:4px}
+#cameraFrame{width:100%;aspect-ratio:16/9;object-fit:contain;background:#09121b;border:1px solid #2a4155;border-radius:6px;margin-top:8px}
+.source-list{display:flex;flex-direction:column;gap:5px;margin-top:9px}.camera-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+details summary{cursor:pointer;color:#a8c9df}details[open]{margin-bottom:7px}
+@media(max-width:1020px){#workspace{grid-template-columns:minmax(260px,310px) minmax(300px,1fr);height:auto}#main{min-height:650px}#evidence{grid-column:1/-1;border-left:0;border-top:1px solid #243548;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}}
+@media(max-width:660px){#workspace{display:flex;flex-direction:column}#side,#evidence{border:0;padding:14px}#main{min-height:520px;padding:12px}#evidence{display:block}.maptools strong{font-size:14px}}
+</style>
+</head>
+<body><div id="workspace">
+<aside id="side" aria-label="Simulation controls">
+  <h1>Enkai WorldSim</h1>
+  <p class="muted subtitle">Evacuation overflow · South Florida</p>
+  <small>Synthetic terrain and approximate roads. Exploratory model, not for real evacuation decisions.</small>
+  <h2>Scenario</h2>
+  <button id="worldsimPreset" class="primary">Run WorldSim surge drill</button>
+  <div id="worldsimNote" class="muted">Compare evacuation with and without simulated closures.</div>
+  <label>Water above normal: <b id="lvlv">3.0</b> ft<input id="lvl" type="range" min="0" max="12" step="0.25" value="3"></label>
+  <label>Evacuee inflow: <b id="inv">0.08</b><input id="inflow" type="range" min="0.02" max="0.6" step="0.01" value="0.08"></label>
+  <details><summary>Model controls and historical presets</summary>
+    <label>Capacity recovery f: <b id="fv">0.020</b><input id="f" type="range" min="0.01" max="0.08" step="0.001" value="0.02"></label>
+    <label>Congestion sensitivity k: <b id="kv">2.0</b><input id="k" type="range" min="0.5" max="8" step="0.1" value="2"></label>
+    <button id="irmaLo">Irma low: 4 ft</button><button id="irmaHi">Irma high: 6 ft</button><div id="presetsrc" class="muted"></div>
+  </details>
+  <h2>Simulate road closures</h2>
+  <div id="closureControls" class="checks"></div>
+  <button id="compareClosures">Compare closures</button><button id="clearClosures">Clear closures</button>
+  <h2>Exit access by origin</h2><div id="exitAccess"></div>
+  <h2>Live model</h2>
+  <button id="run">Pause</button><button id="reset">Reset</button><button id="sweep">Sweep 0–12 ft</button>
+  <div class="stat"><span>Road cells flooded</span><b id="m1">–</b></div>
+  <div class="stat"><span>Network capacity left</span><b id="m2">–</b></div>
+  <div class="stat"><span>Congested cells</span><b id="m3">–</b></div>
+  <div class="stat"><span>Evacuees stranded</span><b id="m4">–</b></div>
+  <div class="stat"><span>Evacuated / injected</span><b id="m5">–</b></div>
+  <div class="stat"><span>Clearance this run</span><b id="m6">–</b></div>
+  <div id="sweepout" class="muted"></div>
+  <h2>Chokepoints by congestion</h2><div id="choke" class="muted">Run the sim to see congestion.</div>
+</aside>
+<main id="main">
+  <div class="maptools"><strong>Evacuation network</strong><div><button id="regionalView" aria-pressed="true">South Florida</button><button id="miamiView" aria-pressed="false">Miami focus</button></div></div>
+  <div id="map"><canvas id="c" aria-label="Simulated evacuation network"></canvas></div>
+  <div><section class="panel" aria-live="polite"><h2>Closure impact · 2,500 steps</h2><div id="compareOutput" class="muted">Choose a road closure and compare it with the same surge and inflow.</div></section>
+  <div class="lg"><span style="background:#18d0ff"></span>flooded<span style="background:#ff5a9b"></span>closure<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div></div>
+</main>
+<aside id="evidence" aria-label="Traffic cameras and public sources">
+  <section class="panel"><h2>SoFlo traffic cameras</h2>
+    <label for="cameraSelect">FDOT camera</label>
+    <select id="cameraSelect"><option value="tuttle">I-195 · Biscayne Blvd</option><option value="macarthur">I-395 · Biscayne Blvd</option><option value="interchange">I-395 · I-95 / SR-836</option></select>
+    <img id="cameraFrame" alt="FDOT road camera snapshot" referrerpolicy="no-referrer" hidden>
+    <p id="cameraStatus" class="muted" role="status">Load the latest available image from FDOT.</p>
+    <button id="cameraRefresh">Load camera snapshot</button>
+    <div class="camera-links"><a id="cameraSource" href="https://fl511.com/tooltip/Cameras/404" target="_blank" rel="noopener">Open camera source</a><a href="https://fl511.com/" target="_blank" rel="noopener">FL511 traffic map</a></div>
+  </section>
+  <section class="panel"><h2>OSINT brief · Tavily + Claude</h2>
+    <div id="live" class="muted">Loading the brief…</div>
+    <button id="useLive" disabled>Apply brief estimate to model</button>
+    <div class="source-list">
+      <a href="https://fl511.com/List/Alerts" target="_blank" rel="noopener">FDOT traffic alerts</a>
+      <a href="https://www.weather.gov/mfl/" target="_blank" rel="noopener">NWS Miami hazards and radar</a>
+      <a href="https://tidesandcurrents.noaa.gov/stationhome.html?id=8723214" target="_blank" rel="noopener">NOAA Virginia Key tides</a>
+      <a href="https://www.miamidade.gov/global/emergency/home.page" target="_blank" rel="noopener">Miami-Dade Emergency Management</a>
+      <a href="https://enkaisystems.com/wargames/worldsim" target="_blank" rel="noopener">ENKAI WorldSim</a>
+    </div>
+  </section>
+  <section id="trafficNotice" class="panel"><h2>FDOT traffic notice · Dec 14, 2026</h2>
+    <p class="muted">FL511 listed planned Turnpike closures in South Florida. Test how the model responds if its north approach closes.</p>
+    <a href="https://fl511.com/List/Alerts" target="_blank" rel="noopener">View original alert</a><br>
+    <button type="button" data-cut="turnpike">Test Turnpike closure</button>
+  </section>
+</aside></div>
 <script>
 // ---------- grid over lon -81.2..-79.9, lat 24.9..26.4 ----------
 const LON0=-81.2,LON1=-79.9,LAT0=24.9,LAT1=26.4,STEP=0.005;
@@ -163,6 +174,25 @@ for(let i=0;i<N;i++){if(!road[i])continue;const x=i%W,y=(i/W)|0;if(y<=1||x<=1)ex
 const originSet=new Set(origins.map(o=>o.i));
 const roadIdx=[];for(let i=0;i<N;i++)if(road[i])roadIdx.push(i);
 
+// ENKAI WorldSim evacData.ts (rapid-surge demand) and miami_cat4_v1
+// routes.geojson (closure examples in route_002 and route_006).
+const WORLDSIM_DRILL={level:6,roadDemandMultiplier:1.5,closures:['tuttle','rickenbacker']};
+const ORIGIN_NAMES=['Miami Beach','Brickell','Key Biscayne','Florida Keys'];
+const CLOSURES={
+  tuttle:{name:'Julia Tuttle Causeway',road:'TUTTLE',lon:-80.165,lat:25.805,match:/\bjulia tuttle\b|\bi[- ]195\b/i},
+  macarthur:{name:'MacArthur Causeway',road:'MACARTHUR',lon:-80.155,lat:25.775,match:/\bmacarthur\b|\bi[- ]395\b/i},
+  rickenbacker:{name:'Rickenbacker Causeway',road:'KEYBISC',lon:-80.165,lat:25.715,match:/\brickenbacker\b|\bsr[- ]913\b/i},
+  i95:{name:'I-95 north approach',road:'I95',lon:-80.12,lat:26.35,match:/\bi[- ]95\b/i},
+  turnpike:{name:'Turnpike north approach',road:'TPK',lon:-80.19,lat:26.35,match:/\bturnpike\b/i},
+  a1a:{name:'A1A north approach',road:'A1A',lon:-80.085,lat:26.35,match:/\ba1a\b/i},
+};
+for(const cut of Object.values(CLOSURES)){
+  const x=gx(cut.lon),y=gy(cut.lat),roadId=RKEYS.indexOf(cut.road)+1;
+  cut.cells=roadIdx.filter(i=>rid_[i]===roadId&&Math.abs(i%W-x)<=1&&Math.abs(Math.floor(i/W)-y)<=1);
+}
+let activeClosures=new Set();
+const manuallyClosed=new Uint8Array(N),flooded=new Uint8Array(N);
+
 // ---------- reaction-diffusion state ----------
 const jam=new Int32Array(N),first=new Int32Array(N).fill(-1);
 const A=new Float32Array(N),B=new Float32Array(N),A2=new Float32Array(N),B2=new Float32Array(N),cap=new Float32Array(N),open=new Uint8Array(N);
@@ -170,7 +200,15 @@ let level=3,Da=0.1,Db=0.02,evacuated=0,injected=0,stranded=0,t=0,running=true;
 const ft=0.3048;
 const Dx=new Int32Array(N),nxt=new Int32Array(N);
 function computeFlood(){ // road deck sits ~0.8 m above ground; capacity fades as water approaches
-  const lv=level*ft;for(const i of roadIdx){const c=Math.max(0,Math.min(1,(elev[i]+0.8-lv)/0.6));cap[i]=c;open[i]=c>0.02?1:0}
+  manuallyClosed.fill(0);
+  for(const id of activeClosures)for(const i of CLOSURES[id].cells)manuallyClosed[i]=1;
+  const lv=level*ft;
+  for(const i of roadIdx){
+    const floodCapacity=Math.max(0,Math.min(1,(elev[i]+0.8-lv)/0.6));
+    flooded[i]=floodCapacity<=0.02?1:0;
+    cap[i]=manuallyClosed[i]?0:floodCapacity;
+    open[i]=!flooded[i]&&!manuallyClosed[i]?1:0;
+  }
   // BFS from open exits over open roads -> next hop toward nearest reachable exit
   Dx.fill(-1);nxt.fill(-1);const qq=[];for(const i of roadIdx)if(open[i]&&exit[i]){Dx[i]=0;qq.push(i)}
   for(let h=0;h<qq.length;h++){const i=qq[h],x=i%W;for(const j of [i+1,i-1,i+W,i-W]){if(j<0||j>=N||!open[j]||Dx[j]>=0)continue;
@@ -210,6 +248,17 @@ function chokepoints(n=5){const agg={};
    .sort((x,y)=>y.jamSteps-x.jamSteps).slice(0,n)}
 // ---------- rendering ----------
 const cv=$('c');cv.width=W;cv.height=H;const ctx=cv.getContext('2d'),img=ctx.createImageData(W,H);
+const regionalView={x:0,y:0,width:W,height:H};
+const miamiView={x:gx(-80.36),y:gy(25.91),width:gx(-80.10)-gx(-80.36),height:gy(25.65)-gy(25.91)};
+let mapView=regionalView;
+function focusMap(view){
+  mapView=view;
+  cv.width=view.width;
+  cv.height=view.height;
+  $('regionalView').setAttribute?.('aria-pressed',String(view===regionalView));
+  $('miamiView').setAttribute?.('aria-pressed',String(view===miamiView));
+  draw();
+}
 function $(id){return document.getElementById(id)}
 function draw(){
   const d=img.data,lv=level*ft;
@@ -226,9 +275,13 @@ function draw(){
     if(exit[i]&&open[i]){d[i*4]=61;d[i*4+1]=220;d[i*4+2]=106}
   }
   for(const o of origins){const x=o.i%W,y=(o.i/W)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=idx(x+dx,y+dy);d[j*4]=255;d[j*4+1]=210;d[j*4+2]=63}}
-  ctx.putImageData(img,0,0);
+  for(const i of roadIdx)if(manuallyClosed[i]){
+    d[i*4]=255;d[i*4+1]=90;d[i*4+2]=155;
+  }
+  const {x,y,width,height}=mapView;
+  ctx.putImageData(img,-x,-y,x,y,width,height);
   // metrics
-  let fl=0,capSum=0;for(const i of roadIdx){if(!open[i])fl++;capSum+=cap[i]}
+  let fl=0,capSum=0;for(const i of roadIdx){if(flooded[i])fl++;capSum+=cap[i]}
   $('m1').textContent=fl+' / '+roadIdx.length;
   $('m2').textContent=(100*capSum/roadIdx.length).toFixed(0)+'%';
   $('m3').textContent=cong;
@@ -239,32 +292,155 @@ function draw(){
   return {fl,cap:capSum/roadIdx.length,cong,eff:injected>0?evacuated/injected:0,stranded:strandedTot};
 }
 // ---------- controls ----------
-const bind=(id,out,fmt,cb)=>$(id).oninput=e=>{$(out).textContent=(+e.target.value).toFixed(fmt);cb&&cb()};
-bind('lvl','lvlv',1,()=>{level=+$('lvl').value;computeFlood();for(const i of roadIdx)if(A[i]>cap[i])A[i]=cap[i]});
+const COMPARE_STEPS=2500;
+const comparisonPrompt='Choose a road closure and compare it with the same surge and inflow.';
+function invalidateComparison(){
+  $('compareOutput').textContent=comparisonPrompt;
+}
+function originAccess(){
+  return origins.map(({i},index)=>{
+    if(Dx[i]<0)return {name:ORIGIN_NAMES[index],exit:null};
+    while(nxt[i]>=0)i=nxt[i];
+    return {name:ORIGIN_NAMES[index],exit:ROADNAME[RKEYS[rid_[i]-1]]};
+  });
+}
+function renderAccess(){
+  $('exitAccess').innerHTML=originAccess().map(({name,exit})=>
+    `<div class="stat"><span>${esc(name)}</span><b class="${exit?'':'warn'}">${esc(exit||'No open path')}</b></div>`
+  ).join('');
+}
+function setRunning(value){
+  running=value;
+  $('run').textContent=running?'Pause':'Run';
+}
+function changeClosures(ids){
+  activeClosures=new Set(ids);
+  for(const id of Object.keys(CLOSURES))$('cut-'+id).checked=activeClosures.has(id);
+  resetState();
+  invalidateComparison();
+  renderAccess();
+  draw();
+}
+function sampleClosures(ids){
+  activeClosures=new Set(ids);
+  resetState();
+  for(let count=0;count<COMPARE_STEPS;count++)step();
+  const metrics=draw();
+  return {
+    clearance:metrics.eff,
+    stranded:metrics.stranded,
+    access:originAccess().filter(origin=>origin.exit).length,
+    jams:chokepoints(RKEYS.length)
+  };
+}
+function compareClosures(){
+  setRunning(false);
+  const selection=[...activeClosures];
+  const baseline=sampleClosures([]);
+  const selected=sampleClosures(selection);
+  const percent=value=>(100*value).toFixed(1)+'%';
+  const baselineJam=new Map(baseline.jams.map(row=>[row.road,row.jamSteps]));
+  const shifts=selected.jams.filter(row=>row.road!=='connector')
+    .map(row=>({road:row.road,extra:row.jamSteps-(baselineJam.get(row.road)||0)}))
+    .sort((left,right)=>right.extra-left.extra);
+  const increase=shifts[0];
+  $('compareOutput').innerHTML=`
+    <p class="muted" style="margin:0 0 4px">${level.toFixed(2)} ft water · ${Number($('inflow').value).toFixed(2)} inflow · ${selection.length} simulated closures</p>
+    <table class="compare"><thead><tr><th scope="col">Outcome</th><th scope="col">No added closures</th><th scope="col">Selected</th></tr></thead><tbody>
+    <tr><td>Clearance</td><td>${percent(baseline.clearance)}</td><td><strong>${percent(selected.clearance)}</strong></td></tr>
+    <tr><td>Stranded (model units)</td><td>${baseline.stranded.toFixed(1)}</td><td>${selected.stranded.toFixed(1)}</td></tr>
+    <tr><td>Origins with exit access</td><td>${baseline.access}/${origins.length}</td><td>${selected.access}/${origins.length}</td></tr>
+    </tbody></table>
+    ${increase?.extra>0?'<p class="warn" style="margin:5px 0 0">Largest jam increase: '+esc(increase.road)+' (+'+increase.extra.toLocaleString()+' cell-steps)</p>':''}`;
+  renderAccess();
+  return {baseline,selected};
+}
+function runWorldSimDrill(){
+  const {level:water,roadDemandMultiplier,closures}=WORLDSIM_DRILL;
+  level=water;
+  $('lvl').value=water;
+  $('lvlv').textContent=water.toFixed(1);
+  const drillInflow=(Number($('inflow').defaultValue||0.08)*roadDemandMultiplier).toFixed(2);
+  $('inflow').value=drillInflow;
+  $('inv').textContent=drillInflow;
+  $('worldsimNote').textContent='ENKAI rapid-surge input · simulated Julia Tuttle and Rickenbacker closures.';
+  changeClosures(closures);
+  focusMap(miamiView);
+  return compareClosures();
+}
+$('closureControls').innerHTML=Object.entries(CLOSURES).map(([id,cut])=>
+  `<label><input type="checkbox" id="cut-${id}">${esc(cut.name)}</label>`).join('');
+for(const id of Object.keys(CLOSURES)){
+  $('cut-'+id).onchange=event=>{
+    const ids=new Set(activeClosures);
+    if(event.target.checked)ids.add(id);else ids.delete(id);
+    changeClosures(ids);
+  };
+}
+$('clearClosures').onclick=()=>changeClosures([]);
+$('compareClosures').onclick=compareClosures;
+$('worldsimPreset').onclick=runWorldSimDrill;
+$('regionalView').onclick=()=>focusMap(regionalView);
+$('miamiView').onclick=()=>focusMap(miamiView);
+
+const bind=(id,out,fmt,cb)=>$(id).oninput=e=>{
+  $(out).textContent=(+e.target.value).toFixed(fmt);
+  invalidateComparison();
+  cb?.();
+};
+bind('lvl','lvlv',1,()=>{
+  level=+$('lvl').value;
+  computeFlood();
+  for(const i of roadIdx)if(A[i]>cap[i])A[i]=cap[i];
+  renderAccess();
+});
 bind('inflow','inv',2);bind('f','fv',3);bind('k','kv',1);
-$('run').onclick=()=>{running=!running;$('run').textContent=running?'Pause':'Run'};
+$('run').onclick=()=>setRunning(!running);
 $('reset').onclick=()=>{level=+$('lvl').value;resetState()};
-$('sweep').onclick=async()=>{ // headless sweep: efficiency vs water level
+$('sweep').onclick=()=>{ // sweep the current set of simulated closures
   const was=running;running=false;const rows=[];$('sweepout').textContent='sweeping…';
-  for(let L=0;L<=12;L+=2){level=L;resetState();for(let s=0;s<2500;s++)step();const m=draw();rows.push(`${String(L).padStart(2)} ft → clearance ${(100*m.eff).toFixed(0)}%, capacity ${(100*m.cap).toFixed(0)}%, congested ${m.cong}`);await new Promise(r=>setTimeout(r))}
+  for(let L=0;L<=12;L+=2){level=L;resetState();for(let s=0;s<2500;s++)step();const m=draw();rows.push(`${String(L).padStart(2)} ft → clearance ${(100*m.eff).toFixed(0)}%, capacity ${(100*m.cap).toFixed(0)}%, congested ${m.cong}`)}
   $('sweepout').innerHTML='<h2>Sweep (2500 steps each)</h2><pre style="font-size:12px;margin:0">'+rows.join('\n')+'</pre>';
-  level=+$('lvl').value;resetState();running=was};
-let liveFt=null; // null = nothing safe to apply
+  level=+$('lvl').value;resetState();renderAccess();running=was};
+let liveFt=null;
+const safeUrl=url=>/^https?:\/\//i.test(String(url))?String(url):'#';
+function renderReportedClosures(closures,sources=[]){
+  if(!closures.length)return '';
+  return '<div class="warn">Reported road disruptions</div><ul>'+closures.map(({road,note,source_id})=>{
+    const match=Object.entries(CLOSURES).find(([,cut])=>cut.match.test(road));
+    const button=match?`<br><button type="button" data-cut="${match[0]}">Test ${esc(match[1].name)} closure</button>`:'';
+    const source=sources[source_id-1];
+    const link=source?` <a target="_blank" rel="noopener" href="${esc(safeUrl(source.url))}">Source</a>`:'';
+    return `<li><strong>${esc(road)}</strong> ${esc(note)}${link}${button}</li>`;
+  }).join('')+'</ul>';
+}
+async function getBrief(){return {"headline": "Evidence is limited: no source gives a current or upcoming water level above normal high tide, but NWS Miami notes possible strong to severe thunderstorms from late Sunday through Tuesday, hazardous marine conditions and rip currents, and FL511 lists major G20-related closures on the Turnpike and Southern Blvd.", "water_above_normal_ft": null, "advisories": ["NWS Miami: isolated to scattered strong to severe thunderstorms possible from late Sunday afternoon through Tuesday, with damaging wind gusts, isolated tornadoes, small hail and heavy rainfall.", "NWS Miami: increasing winds will cause hazardous marine conditions on the Atlantic and Biscayne Bay waters over the weekend, possibly expanding to the Gulf waters on Sunday.", "NWS Miami: rip current statement in effect for Miami-Dade, Broward and Palm Beach beaches.", "FL511: G20 Summit National Special Security Event is causing heavy delays in South Florida (alert last updated Dec 4, 2026)."], "closures": [{"road": "Florida's Turnpike (South Florida)", "note": "Reported major closures tied to the G20 Summit security event; heavy delays expected. The alert gives no specific segments or dates; see floridasturnpike.com/g20. Alert last updated Dec 4, 2026.", "source_id": 1}, {"road": "Southern Blvd / President Donald J. Trump Hwy", "note": "Reported major closures tied to the G20 Summit security event; heavy delays expected. The alert gives no specific segments or dates. Alert last updated Dec 4, 2026.", "source_id": 1}], "confidence": "low", "fetched": "2026-12-12T15:43:56-05:00", "sources": [{"title": "FDOT Florida 511 traffic alerts", "url": "https://fl511.com/List/Alerts", "method": "extract"}, {"title": "National Weather Service Miami", "url": "https://www.weather.gov/mfl/", "method": "extract"}, {"title": "Public Notice - Miami-Dade County", "url": "https://documents.miamidade.gov/library/ClerkoftheCourtsComptroller/2026-12-08-public-notice-special-meeting-seaquarium.pdf", "method": "extract"}, {"title": "CITY OF MIAMI BEACH NOTICE OF PUBLIC HEARING", "url": "https://documents.miamidade.gov/library/MiamiDadeCounty/2026-12-09-rm3-architectural-district-comp-plan.pdf", "method": "extract"}, {"title": "\u003cu>CITY OF DORAL\u003c/u>", "url": "https://documents.miamidade.gov/library/MiamiDadeCounty/2026-12-09-notice-public-hearing.pdf", "method": "search"}, {"title": "Key West, FL", "url": "https://www.weather.gov/key", "method": "search"}], "publicSnapshot": true, "snapshot": true};}
 async function loadLive(refresh){
   const apply=$('useLive');apply.disabled=true;liveFt=null;
   $('live').textContent='fetching…';
-  try{const r=await (({json:async()=>({"water_above_normal_ft": 0.0, "headline": "No storm surge or king-tide flooding is reported for Miami-Dade; SFWMD's Dec 7-13, 2026 outlook keeps tides below the NWS Minor Flooding threshold, and the road closures found are G20 summit security closures, not flood closures.", "advisories": ["SFWMD tidal outlook (Dec 7-13, 2026): water levels may remain below the NWS Minor Flooding threshold", "No evacuation orders for Miami-Dade found in the results (the Isaias page is generic evacuation-zone information)", "Unverified social media post (Dec 6) claims flash flooding in downtown Miami from heavy rain"], "closures": [], "confidence": "medium", "sources": [{"title": "Isaias | Florida Disaster", "url": "https://www.floridadisaster.org/info/Isaias"}, {"title": "County Emergency Management | Florida Disaster", "url": "https://www.floridadisaster.org/planprepare/counties"}, {"title": "Current Wildfire Information - Florida Department of Agriculture & Consumer Services", "url": "https://www.fdacs.gov/Forest-Wildfire/Wildland-Fire/Current-Wildfire-Information"}, {"title": "Storm Center - Sandbag, Evacuation & Shelter Info| Brevard County, FL", "url": "http://www.brevardfl.gov/StormCenter"}, {"title": "Public Notice - Miami-Dade County", "url": "https://documents.miamidade.gov/library/ClerkoftheCourtsComptroller/2026-12-08-public-notice-special-meeting-seaquarium.pdf"}, {"title": "Moderate rip-current risk forecast for Broward beaches through Sunday | HelloBroward", "url": "https://www.hellobroward.com/news/broward-flood-watch-november24-25-2026"}, {"title": "Severe Weather \u00b7 Forecast Miami", "url": "https://forecastmiami.com/severe"}, {"title": "Weekly King Tide Forecast | South Florida Water Management District", "url": "https://www.sfwmd.gov/news-events/news/weekly-king-tide-forecast-53"}], "fetched": "2026-12-12 15:07:08", "snapshot": true})})).json();
+  try{const r=await getBrief(refresh);
     const arr=x=>Array.isArray(x)?x:[];
     const ok=Number.isFinite(r.water_above_normal_ft)&&!r.degraded;      // never apply a placeholder / non-number
     liveFt=ok?r.water_above_normal_ft:null;apply.disabled=!ok;
-    const safeUrl=u=>/^https?:\/\//i.test(String(u))?String(u):'#';
-    $('live').innerHTML=(r.snapshot?`<div class="warn">STATIC SHARE: live feed captured ${esc(r.fetched||'earlier')}; this page does not update</div>`:'')+
-      `<div><b>${esc(r.headline||'')}</b></div><div class="muted">Water above normal: <b>${ok?esc(liveFt)+' ft':'n/a'}</b> · confidence ${esc(r.confidence||'?')}</div>`+
+    const sources=arr(r.sources);
+    const feedLabel=r.publicSnapshot?'Published snapshot':r.snapshot?'Saved snapshot':'Retrieved';
+    const freshness=r.fetched?`<div class="muted">${feedLabel} · ${esc(r.fetched)} · ${r.publicSnapshot?'Fixed at publication':r.snapshot?'Live refresh unavailable':'Tavily retrieval time'}</div>`:'';
+    $('live').innerHTML=freshness+
+      `<div><b>${esc(r.headline||'')}</b></div><div class="muted">Estimated water above normal: <b>${ok?esc(liveFt)+' ft':'n/a'}</b> · confidence ${esc(r.confidence||'?')}</div>`+
       (arr(r.advisories).length?'<ul>'+arr(r.advisories).map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul>':'')+
-      (arr(r.closures).length?'<div class="warn">Closures</div><ul>'+arr(r.closures).map(c=>'<li>'+esc(c&&c.road)+': '+esc(c&&c.note)+'</li>').join('')+'</ul>':'')+
-      (arr(r.sources).length?'<div class="muted">Sources: '+arr(r.sources).slice(0,5).map(x=>`<a target="_blank" rel="noopener" href="${esc(safeUrl(x&&x.url))}">${esc(String(x&&x.title||'source').slice(0,28))}</a>`).join(' · ')+'</div>':'')+(r.error?'<div class="warn">'+esc(r.error)+'</div>':'')}
-  catch(e){$('live').textContent='live feed unavailable: '+e}
+      renderReportedClosures(arr(r.closures),sources)+
+      (sources.length?'<div class="muted">Tavily evidence: '+sources.slice(0,5).map(x=>`<a target="_blank" rel="noopener" href="${esc(safeUrl(x&&x.url))}">${esc(String(x&&x.title||'source').slice(0,45))}</a>`).join(' · ')+'</div>':'');
+  }catch{$('live').textContent='Conditions brief unavailable. The public source links below are available independently.'}
 }
+function applyReportedScenario(event){
+  const id=event.target.closest?.('button[data-cut]')?.dataset.cut;
+  if(!id||!Object.hasOwn(CLOSURES,id))return;
+  changeClosures([...activeClosures,id]);
+  focusMap(['tuttle','macarthur','rickenbacker'].includes(id)?miamiView:regionalView);
+  compareClosures();
+}
+$('live').onclick=applyReportedScenario;
+$('trafficNotice').onclick=applyReportedScenario;
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 const IRMA={url:'https://www.nhc.noaa.gov/data/tcr/AL112017_Irma.pdf',label:'NHC Tropical Cyclone Report: Hurricane Irma (2017)',
   note:'NHC reports maximum inundation of 4 to 6 ft above ground level in parts of Miami-Dade, especially along Biscayne Bay. Our model compares this to a synthetic elevation, so treat it as an illustrative scenario, not a reconstruction.'};
@@ -272,7 +448,30 @@ function preset(ft){$('lvl').value=ft;$('lvl').oninput({target:$('lvl')});
   $('presetsrc').innerHTML=`Irma ${ft} ft: <a target="_blank" rel="noopener" href="${IRMA.url}">${esc(IRMA.label)}</a><br>${esc(IRMA.note)}`}
 $('irmaLo').onclick=()=>preset(4);$('irmaHi').onclick=()=>preset(6);
 $('useLive').onclick=()=>{if(liveFt===null)return;$('lvl').value=Math.min(12,Math.max(0,liveFt));$('lvl').oninput({target:$('lvl')})};
-
-resetState();loadLive();
+if($('refresh'))$('refresh').onclick=()=>loadLive(true);
+const CAMERAS={
+  tuttle:{source:'https://fl511.com/tooltip/Cameras/404',image:'https://fl511.com/map/Cctv/404'},
+  macarthur:{source:'https://www.jamjumper.com/cam.php?cam=i395-east-of-biscayne-boulevard-miami',image:'https://fl511.com/map/Cctv/5425'},
+  interchange:{source:'https://www.jamjumper.com/cam.php?cam=i395-i-95-sr-836-miami',image:'https://fl511.com/map/Cctv/5426'},
+};
+function loadCamera(){
+  const camera=CAMERAS[$('cameraSelect').value]||CAMERAS.tuttle;
+  const frame=$('cameraFrame'),status=$('cameraStatus');
+  $('cameraSource').href=camera.source;
+  frame.hidden=true;
+  status.textContent='Loading FDOT camera image…';
+  frame.onload=()=>{
+    frame.hidden=false;
+    status.textContent='Latest image supplied by FDOT. Capture time unavailable.';
+  };
+  frame.onerror=()=>{
+    frame.hidden=true;
+    status.textContent='Camera image unavailable here. Open the camera source or FL511 map.';
+  };
+  frame.src=camera.image+'?t='+Date.now();
+}
+$('cameraSelect').onchange=loadCamera;
+$('cameraRefresh').onclick=loadCamera;
+resetState();renderAccess();loadLive();
 (function loop(){if(running)for(let s=0;s<6;s++)step();draw();requestAnimationFrame(loop)})();
 </script></body></html>

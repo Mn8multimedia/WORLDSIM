@@ -1,27 +1,69 @@
-"""Build a self-contained, backend-free copy of evac/index.html for sharing as a static page.
-Run: python tools/build_share.py   -> dist/share/index.html
-The live panel shows the last saved /api/live snapshot, clearly labelled as static."""
-import html, json, re
+"""Build the public Enkai WorldSim HTML. Run: python tools/build_share.py."""
+import json
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
+
 ROOT = Path(__file__).resolve().parents[1]
-src = (ROOT / "evac" / "index.html").read_text(encoding="utf8")
-snap = json.loads((ROOT / "data" / "live_snapshot.json").read_text(encoding="utf8"))
-snap["snapshot"] = True; snap.pop("error", None)
-results = (ROOT / "agents" / "test-results" / "claude-code" / "latest.md").read_text(encoding="utf8")
+PUBLIC_FIELDS = ("headline", "water_above_normal_ft", "advisories", "closures", "confidence", "fetched")
+PUBLIC_HOSTS = {
+    "fl511.com", "floridasturnpike.com", "forecastmiami.com",
+    "floridadisaster.org", "hellobroward.com",
+}
+RESTRICTED_CONTENT = re.compile(
+    r"sk-ant-[a-z0-9_-]{15,}|tvly-(?:(?:dev|prod)-)?[a-z0-9_-]{20,}"
+    r"|\b(?:ANTHROPIC_API_KEY|TAVILY_API_KEY)\b"
+    r"|\b(?:gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|sb_secret_[a-z0-9_-]{15,})"
+    r"|\beyJ[a-z0-9_-]{10,}\.eyJ[a-z0-9_-]{10,}\.[a-z0-9_-]{12,}"
+    r"|\b(?:authorization:\s*bearer|begin (?:openssh |rsa |ec )?private key)\b"
+    r"|\b[a-z]:[\\/](?:labmiami|enkai|users)\b|file://",
+    re.IGNORECASE,
+)
 
-def sub(old, new, s):
-    assert old in s, old
-    return s.replace(old, new, 1)
 
-out = src
-embedded = json.dumps(snap).replace("</", "<\\/")
-out = sub("await fetch('/api/live'+(refresh?'?refresh=true':''))", "({json:async()=>(" + embedded + ")})", out)
-out = sub("SNAPSHOT from ${esc(r.fetched||'earlier')} (live feed failed)", "STATIC SHARE: live feed captured ${esc(r.fetched||'earlier')}; this page does not update", out)
-out = sub('<button id="refresh">Refresh</button>', "", out)
-out = sub("$('refresh').onclick=()=>loadLive(true);", "", out)
-out = sub("<h2>Legend</h2>", "<h2>Test results</h2><details><summary>claude-code latest run (node + python suites)</summary><pre style=\"font-size:11px;white-space:pre-wrap\">" + html.escape(results) + "</pre></details>\n<h2>Legend</h2>", out)
-out = sub("<title>South Florida Evacuation Overflow</title>",
-          "<title>South Florida Evacuation Overflow (static share)</title>\n<meta name=\"claude:search\" content=\"Interactive map simulation of evacuation-route overflow in South Florida as sea level rises. Drag the water-level slider or use the Irma presets, then watch road capacity drop and evacuee jams form; run the 0 to 12 ft sweep and read the chokepoint table. Dark map-style tool, an exploratory reaction-diffusion traffic model with synthetic terrain.\">", out)
-(ROOT / "dist" / "share").mkdir(parents=True, exist_ok=True)
-(ROOT / "dist" / "share" / "index.html").write_text(out, encoding="utf8")
-print("wrote dist/share/index.html", len(out), "bytes; external URLs:", sorted(set(re.findall(r"(?:src|href)=\"(https?://[^\"]+)\"", out)))[:5])
+def public_source(source: dict) -> bool:
+    parts = urlsplit(source["url"])
+    host = parts.hostname or ""
+    return (
+        parts.scheme == "https"
+        and parts.username is None
+        and parts.password is None
+        and not parts.query
+        and (host.endswith(".gov") or host.removeprefix("www.") in PUBLIC_HOSTS)
+    )
+
+
+def replace_once(content: str, old: str, new: str) -> str:
+    if content.count(old) != 1:
+        raise ValueError("The share template no longer matches the evacuation page.")
+    return content.replace(old, new, 1)
+
+
+def build() -> None:
+    content = (ROOT / "evac" / "index.html").read_text(encoding="utf8")
+    saved = json.loads((ROOT / "data" / "live_snapshot.json").read_text(encoding="utf8"))
+    snapshot = {field: saved[field] for field in PUBLIC_FIELDS}
+    snapshot["sources"] = []
+    public_ids = {}
+    for source_id, source in enumerate(saved["sources"], 1):
+        if public_source(source):
+            snapshot["sources"].append({key: source[key] for key in ("title", "url", "method") if key in source})
+            public_ids[source_id] = len(snapshot["sources"])
+    for closure in snapshot["closures"]:
+        closure["source_id"] = public_ids.get(closure.get("source_id"))
+    snapshot.update(publicSnapshot=True, snapshot=True)
+    payload = json.dumps(snapshot, allow_nan=False).replace("<", r"\u003c")
+    start = content.index("async function getBrief(refresh){")
+    end = content.index("async function loadLive(refresh){", start)
+    content = content[:start] + f"async function getBrief(){{return {payload};}}\n" + content[end:]
+    content = replace_once(content, '<button id="refresh">Refresh</button>', "")
+    if RESTRICTED_CONTENT.search(content):
+        raise ValueError("Potential credential or local path detected in the public build.")
+    target = ROOT / "dist" / "share" / "index.html"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf8", newline="\n")
+    print(f"Wrote {target.relative_to(ROOT)} with {len(snapshot['sources'])} public OSINT links.")
+
+
+if __name__ == "__main__":
+    build()

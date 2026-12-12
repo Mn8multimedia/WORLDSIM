@@ -1,4 +1,44 @@
-# Tavily Agent Starter
+# Enkai WorldSim
+
+Enkai WorldSim is a Miami evacuation-overflow demo for the Claude Community × Tavily Build Day **Ready for Anything** track. Compare how simulated road closures change exit access, stranded demand, and congestion at the same water level and inflow.
+
+## Run the judge demo
+
+~~~bash
+git clone --branch agent/codex/worldsim-demo --single-branch https://github.com/Mn8multimedia/WORLDSIM.git
+cd WORLDSIM
+~~~
+
+1. Open [the standalone demo file](dist/share/index.html) in a browser.
+2. Select **Run WorldSim surge drill**. Compare exit access and stranded demand between the two columns.
+3. Load an FDOT camera image, then use **Test Turnpike closure** in the public traffic notice to run another what-if.
+
+The file includes a dated OSINT brief and works without API keys. The FDOT camera snapshots and evidence links use the public web.
+
+## Refresh the evidence locally
+
+The server's conditions endpoint uses Tavily Search on official sources and Tavily Extract for source-page context. Claude structures the brief and ties reported closures to retrieved sources. Use an operator-run what-if to test a closure in the simulator.
+
+To run the server locally with the team's own API credentials, install dependencies with uv and run:
+
+~~~bash
+uv sync
+uv run uvicorn evac.server:app --host 127.0.0.1 --port 8000
+~~~
+
+Open [the local app](http://127.0.0.1:8000) and use **Refresh**. A successful refresh writes the validated snapshot. Run `python tools/build_share.py` to regenerate the standalone HTML.
+
+## Tests
+
+~~~bash
+node tests/sim_test.mjs
+node tests/worldsim_demo_test.mjs
+uv run python tests/live_fallback_test.py
+~~~
+
+The terrain is synthetic and the road network is approximate. This is an exploratory model, not for real evacuation decisions.
+
+## Tavily Agent Starter
 
 A minimal starter repo for building AI agents with live web access via [Tavily](https://tavily.com).
 

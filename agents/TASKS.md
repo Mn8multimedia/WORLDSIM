@@ -24,4 +24,5 @@ Format: `ID | owner | status | task | acceptance`
 | T18 | codex | todo | Page 2: "Miami Ready Brief" in `apps/ready-brief/` (see agents/CODEX_PROMPT_T18.md) | Runs on port 8010, offline tests pass, every fact cited, report + test results |
 | T19 | claude-code | in-progress | Page 1 shareable: package the evacuation simulator + collect all test results into `agents/test-results/` and a results page | Shareable page, results file with commands + outputs |
 | T20 | human | todo | Decide where to upload/share: push to WORLDSIM? publish pages? (claude-code will not push or publish without your yes) | Decision recorded |
+| T21 | codex | done | Enkai WorldSim contest integration on a separate branch | Closure stress test, FDOT traffic cameras, cited OSINT, public HTML verified locally |
 
