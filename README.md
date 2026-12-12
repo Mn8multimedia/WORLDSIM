@@ -2,6 +2,8 @@
 
 Enkai WorldSim is a Miami evacuation-overflow demo for the Claude Community × Tavily Build Day **Ready for Anything** track. Compare how simulated road closures change exit access, stranded demand, and congestion at the same water level and inflow.
 
+**[Open the live app](https://mn8multimedia.github.io/WORLDSIM/dist/share/)** · **[Watch the demo video](https://drive.google.com/file/d/1ZklcZNlDIbFlCm422Kz27O0xAKDJ-lxj/view?usp=drive_link)**
+
 ## Run the judge demo
 
 ~~~bash
