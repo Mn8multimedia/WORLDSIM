@@ -9,7 +9,7 @@ Format: `ID | owner | status | task | acceptance`
 | T3 | human | todo | Provide Enkai worldsim/miami source or elevation/coastline export (Cloudflare blocks bots) | Files placed in `data/` or link shared |
 | T4 | claude-code | todo (depends on T12) | Swap synthetic terrain for real data from T3/T12 (or embed worldsim) | Elevation/coastline from real source; caveat text updated |
 | T5 | claude-code | merged into T15 | Add "first chokepoints" ranked table + route labels on map | Table lists top 5 jam cells/roads per scenario |
-| T6 | codex | todo | Independent code review of `evac/` (correctness, mass conservation, edge cases); write findings only, no edits to shared files | Report in `reports/codex/` |
+| T6 | codex | in-progress | Independent code review of `evac/` (correctness, mass conservation, edge cases); write findings only, no edits to shared files | Report in `reports/codex/` |
 | T7 | gemini-antigravity | todo | Research official Miami-Dade evacuation zones/routes/lane capacities; cite sources | Report with URLs and numbers; no invented values |
 | T8 | claude-code | todo | Use Tavily research/extract to ground road capacities and zone populations (cited) | Constants in code cite a source in comments |
 | T9 | chatgpt | todo | Draft 2-minute pitch + demo script + judge Q&A (uses PROJECT_BRIEF caveats) | `reports/chatgpt/pitch.md` (human pastes it in) |
