@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>South Florida Evacuation Overflow</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1118;color:#dbe6f0;font:14px/1.45 system-ui,Segoe UI,sans-serif;display:flex;height:100vh}
+#side{width:370px;padding:14px;overflow:auto;border-right:1px solid #1d2a38}
+#main{flex:1;display:flex;align-items:center;justify-content:center;padding:10px;min-width:0}
+canvas{height:100%;max-width:100%;image-rendering:pixelated;border:1px solid #1d2a38;background:#06202f}
+h1{font-size:17px;margin:0 0 2px}h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#7fa3c0;margin:16px 0 6px}
+small,.muted{color:#8aa0b3}label{display:block;margin-top:8px}input[type=range]{width:100%}
+button{background:#1c5d8c;border:0;color:#fff;padding:7px 12px;border-radius:5px;cursor:pointer;margin:6px 6px 0 0}button:hover{background:#2677b3}
+.stat{display:flex;justify-content:space-between;border-bottom:1px solid #16222e;padding:3px 0}.stat b{font-variant-numeric:tabular-nums}
+.warn{color:#ff9d5c}ul{margin:4px 0;padding-left:18px}a{color:#6bb8f0}
+.lg span{display:inline-block;width:10px;height:10px;margin:0 4px 0 8px;vertical-align:middle}
+#map{width:100%;height:100%;border:1px solid #1d2a38;border-radius:4px}
+.cp{background:#101820e6;color:#ffd9b0;border:1px solid #ff8a1f;border-radius:10px;padding:1px 7px;font-size:11px;white-space:nowrap;transform:translateY(-14px);pointer-events:none}
+.kt{background:#ffd23f;color:#111;border:2px solid #fff;border-radius:50%;width:22px;height:22px;font:700 11px/18px system-ui;text-align:center}
+.mapleg{position:absolute;right:10px;bottom:28px;background:#0b1118d9;color:#dbe6f0;padding:6px 9px;border-radius:5px;font-size:11px;z-index:2}
+.mapleg i{display:inline-block;width:14px;height:4px;margin:0 4px 2px 8px;vertical-align:middle}
+#main{position:relative}
+select{background:#12202d;color:#dbe6f0;border:1px solid #2a3b4c;border-radius:4px;padding:3px}
+</style>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"><script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script></head><body>
+<div id="side">
+<h1>Evacuation Overflow</h1>
+<small>Reaction–diffusion on South Florida's real evacuation road network as sea level rises. A = road capacity (scaled by OSM lane counts), B = evacuee density. A is consumed by congestion, diffuses and recovers, throttling flow toward the nearest reachable exit, so jams form and spread.</small><p class="warn" style="margin:8px 0"><b>Real elevation and roads (USGS 3DEP, OpenStreetMap, Miami-Dade GIS); exploratory model, not for real evacuation decisions.</b> Demand, deck height and capacity per lane are modelling assumptions; the clearance index is relative, not a real-world rate.</p><div id="datanote" class="muted" style="font-size:12px"></div>
+
+<h2>Live conditions (Tavily + Claude)</h2>
+<div id="live" class="muted">loading…</div>
+<button id="useLive" disabled>Apply live water level</button><button id="refresh">Refresh</button>
+
+<h2>Map</h2><label>Basemap <select id="base"><option value="usgs">USGS imagery (public domain)</option><option value="dark">Dark (CARTO / OSM)</option><option value="osm">Streets (OSM)</option></select></label>
+<h2>Scenario</h2>
+<label>Water above normal: <b id="lvlv">3.0</b> ft<input id="lvl" type="range" min="0" max="12" step="0.25" value="3"></label>
+<label>Total evacuee inflow (relative units/step): <b id="inv">0.28</b><input id="inflow" type="range" min="0.05" max="1.5" step="0.01" value="0.28"></label>
+<label>Keys share of inflow (assumption): <b id="ksv">10</b>%<input id="keys" type="range" min="0" max="40" step="1" value="10"></label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="zones"> Show Miami-Dade evacuation zones A–E (A red, B orange, C yellow, D green, E blue)</label>
+<label>Capacity recovery f: <b id="fv">0.020</b><input id="f" type="range" min="0.01" max="0.08" step="0.001" value="0.02"></label>
+<label>Congestion sensitivity k: <b id="kv">2.0</b><input id="k" type="range" min="0.5" max="8" step="0.1" value="2"></label>
+<div style="margin-top:8px"><b>Historical presets</b> <span class="muted">(cited)</span><br><button id="irmaLo">Irma low: 4 ft</button><button id="irmaHi">Irma high: 6 ft</button></div><div id="presetsrc" class="muted"></div>
+<button id="run">Pause</button><button id="reset">Reset</button><button id="sweep">Sweep 0–12 ft</button>
+
+<h2>Metrics</h2>
+<div class="stat"><span>Road cells flooded</span><b id="m1">–</b></div>
+<div class="stat"><span>Network capacity left</span><b id="m2">–</b></div>
+<div class="stat"><span>Congested cells (overflow)</span><b id="m3">–</b></div>
+<div class="stat"><span>Evacuees stranded by water</span><b id="m4">–</b></div>
+<div class="stat"><span>Evacuated (reached exits)</span><b id="m5">–</b></div>
+<div class="stat"><span>Current-run clearance (relative)</span><b id="m6">–</b></div>
+<div id="sweepout" class="muted"></div>
+<h2>Chokepoints by jam duration</h2><div id="choke" class="muted">run the sim…</div>
+
+<h2>Legend</h2>
+<div class="lg"><span style="background:#0a3a55"></span>water<span style="background:#2a4a35"></span>land<span style="background:#18d0ff"></span>flooded<span style="background:#8895a3"></span>road<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div>
+<p class="muted">Yellow square: Keys terminal (SW end of US-1 in the grid). Origins: road cells in Zone A. Exits: roads leaving the north and west edge of the map. White dots: OSM coastline. Data © OpenStreetMap contributors (ODbL); USGS 3DEP; Miami-Dade County GIS (legacy hurricane evacuation zone layer).</p>
+</div>
+<div id="main"><div id="map"></div><div class="mapleg">roads: <i style="background:#7d8b93"></i>idle<i style="background:#4fc07a"></i>flowing<i style="background:#ffc23a"></i><i style="background:#ff8a1f"></i><i style="background:#ff4a1f"></i>jammed<i style="background:#d10000;height:6px"></i>closed (flooded)<br>blue = flood at the chosen level; width = OSM lane count</div></div>
+
+<script type="module">
+// ---------- real data layer (built by tools/build_grid.py from data/osint/) ----------
+const GRID=await (await fetch('grid.json')).json();
+const W=GRID.W,H=GRID.H,LON0=GRID.lon0,LAT1=GRID.lat1,STEP=GRID.step;
+const N=W*H, ft=0.3048;
+const idx=(x,y)=>y*W+x;
+function $(id){return document.getElementById(id)}
+// elevation: USGS 3DEP (m). Cells <= 0.05 m (or no data) are open water.
+const elev=Float32Array.from(GRID.elev);
+const water=new Uint8Array(N);for(let i=0;i<N;i++)water[i]=elev[i]<=0.05?1:0;
+// roads: OSM motorway/trunk/primary rasterized to the grid; lanes from the OSM `lanes` tag (0 = tag missing)
+const road=new Uint8Array(N),lane=new Float32Array(N),lbl=new Int16Array(N).fill(-1),rank=new Uint8Array(N),bridge=new Uint8Array(N),cs=new Float32Array(N);
+{const R=GRID.roads;for(let p=0;p<R.length;p+=5){const i=R[p];road[i]=1;lane[i]=R[p+1];lbl[i]=R[p+2];rank[i]=R[p+3];bridge[i]=R[p+4]}}
+const roadIdx=[];for(let i=0;i<N;i++)if(road[i])roadIdx.push(i);
+// relative capacity scale: proportional to lanes (2 lanes = 1.0). Missing tag -> treated as 1 lane (lower bound). NOT vehicles/hour.
+let lanesMissing=0,bridgeCells=0;for(const i of roadIdx){cs[i]=(lane[i]>0?Math.min(lane[i],12):1)/2;if(!(lane[i]>0))lanesMissing++;if(bridge[i])bridgeCells++}
+// evacuation zones A-E (Miami-Dade, legacy layer) and coastline
+const zone=new Uint8Array(N);{let p=0;const Z=GRID.zonesRLE;for(let k=0;k<Z.length;k+=2){for(let n=0;n<Z[k+1];n++)zone[p++]=Z[k]}}
+const coast=new Uint8Array(N);for(const i of GRID.coast)coast[i]=1;
+// ---------- demand: origins and exits (assumptions, see sidebar) ----------
+// no population data fetched yet: demand is spread evenly over road cells inside Zone A, plus a Keys terminal at the south-west end of US 1.
+const zoneA=roadIdx.filter(i=>zone[i]===1);
+const usLab=GRID.labels.indexOf('US 1');let keysCell=-1;
+for(const i of roadIdx)if(lbl[i]===usLab&&(keysCell<0||((i/W)|0)>((keysCell/W)|0)))keysCell=i;
+const exit=new Uint8Array(N);
+for(const i of roadIdx){const x=i%W,y=(i/W)|0;if((y<=1||x<=1)&&rank[i]>=2)exit[i]=1}
+const nExits=roadIdx.filter(i=>exit[i]).length;
+
+// ---------- reaction-diffusion state ----------
+const jam=new Int32Array(N),first=new Int32Array(N).fill(-1);
+const A=new Float32Array(N),B=new Float32Array(N),A2=new Float32Array(N),cap=new Float32Array(N),open=new Uint8Array(N),flood=new Uint8Array(N);
+let level=3,Da=0.1,Db=0.02,evacuated=0,injected=0,stranded=0,t=0,running=true;
+const Dx=new Int32Array(N),nxt=new Int32Array(N);
+function computeFlood(){
+  const lv=level*ft;
+  // bathtub with hydrologic connectivity: land floods only if it is below the water level AND connected to open water
+  flood.fill(0);const q=[];for(let i=0;i<N;i++)if(water[i]){flood[i]=1;q.push(i)}
+  for(let h=0;h<q.length;h++){const i=q[h],x=i%W;for(const j of [i+1,i-1,i+W,i-W]){if(j<0||j>=N||flood[j])continue;if((j===i+1&&x===W-1)||(j===i-1&&x===0))continue;if(elev[j]<lv){flood[j]=1;q.push(j)}}}
+  // road deck assumed 0.8 m above ground (assumption; bridges/causeways are NOT given extra height); capacity fades as water approaches the deck
+  for(const i of roadIdx){const e=Math.max(0,elev[i]);const c=flood[i]?Math.max(0,Math.min(1,(e+0.8-lv)/0.6)):1;cap[i]=c;open[i]=c>0.02?1:0}
+  Dx.fill(-1);nxt.fill(-1);const qq=[];for(const i of roadIdx)if(open[i]&&exit[i]){Dx[i]=0;qq.push(i)}
+  for(let h=0;h<qq.length;h++){const i=qq[h],x=i%W;for(const j of [i+1,i-1,i+W,i-W]){if(j<0||j>=N||!open[j]||Dx[j]>=0)continue;
+    if((j===i+1&&x===W-1)||(j===i-1&&x===0))continue;Dx[j]=Dx[i]+1;nxt[j]=i;qq.push(j)}}
+}
+function resetState(){jam.fill(0);first.fill(-1);A.fill(0);B.fill(0);computeFlood();for(const i of roadIdx)A[i]=cap[i];evacuated=injected=stranded=t=0}
+const dB=new Float32Array(N),QMAX=0.5,BMAX=1;
+function step(){
+  const f=+$('f').value,k=+$('k').value,inflow=+$('inflow').value,ks=(+$('keys').value)/100;
+  const perA=zoneA.length?inflow*(1-ks)/zoneA.length:0;
+  for(const i of zoneA){injected+=perA;if(open[i])B[i]+=perA;else stranded+=perA} // closed origin: demand still counts, counted as lost
+  if(keysCell>=0){const q=inflow*(zoneA.length?ks:1);injected+=q;if(open[keysCell])B[keysCell]+=q;else stranded+=q}
+  dB.fill(0);
+  for(const i of roadIdx){
+    if(!open[i]){continue}
+    const x=i%W,c=cs[i];let la=0,lb=0;const a=A[i],b=B[i],rho=b/c;
+    for(const j of [i+1,i-1,i+W,i-W]){if(j<0||j>=N||!open[j])continue;
+      if((j===i+1&&x===W-1)||(j===i-1&&x===0))continue;la+=A[j]-a;lb+=Math.min(c,cs[j])*(B[j]/cs[j]-rho)}
+    // capacity A is consumed by congestion (density rho = evacuees per lane-capacity)^2, diffuses, recovers toward cap
+    A2[i]=Math.min(cap[i],Math.max(0,a+Da*la-k*a*rho*rho+f*(cap[i]-a)));
+    // conservative transport: density diffusion (antisymmetric) + lane-scaled, capacity-limited flow to the next hop toward an exit
+    dB[i]+=Db*lb;
+    const j=nxt[i];
+    if(j>=0&&b>0){const room=Math.max(0,BMAX*cs[j]-B[j]);const q=Math.min(0.8*b,QMAX*a*b/(rho+0.05),room);dB[i]-=q;dB[j]+=q}
+  }
+  for(const i of roadIdx){
+    if(!open[i]){stranded+=B[i];A[i]=0;B[i]=0;continue}
+    A[i]=A2[i];B[i]=Math.max(0,B[i]+dB[i]);if(B[i]/cs[i]>0.25){jam[i]++;if(first[i]<0)first[i]=t}
+    if(exit[i]){evacuated+=B[i];B[i]=0}
+  }
+  t++;
+}
+// ---------- chokepoints: real road names/refs from OSM, ranked by congested time ----------
+function chokepoints(n=5){const agg={};
+  for(const i of roadIdx){if(first[i]<0)continue;const r=lbl[i];const a=agg[r]||(agg[r]={cells:0,steps:0,first:1e9,worst:-1,wj:0});
+    a.cells++;a.steps+=jam[i];if(first[i]<a.first)a.first=first[i];if(jam[i]>a.wj){a.wj=jam[i];a.worst=i}}
+  return Object.entries(agg).map(([r,a])=>({road:GRID.labels[r],cells:a.cells,firstStep:a.first,jamSteps:a.steps,lat:+(LAT1-((a.worst/W)|0)*STEP).toFixed(3),lon:+(LON0+(a.worst%W)*STEP).toFixed(3)}))
+   .sort((x,y)=>y.jamSteps-x.jamSteps).slice(0,n)}
+// ---------- rendering: MapLibre GL map; the sim engine above is unchanged ----------
+const MAP=typeof maplibregl!=="undefined"?new maplibregl.Map({container:"map",bounds:[[LON0-0.02,24.88],[-79.88,LAT1+0.02]],fitBoundsOptions:{padding:10},maxZoom:16,attributionControl:{compact:true},
+  style:{version:8,sources:{
+    usgs:{type:'raster',tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:16,attribution:'Imagery: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a> (public domain)'},
+    dark:{type:'raster',tiles:['a','b','c','d'].map(c=>`https://${c}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png`),tileSize:256,maxzoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'},
+    osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}},
+   layers:[{id:'usgs',type:'raster',source:'usgs'},{id:'dark',type:'raster',source:'dark',layout:{visibility:'none'}},{id:'osm',type:'raster',source:'osm',layout:{visibility:'none'}}]}}):null;
+function LAT0m(){return 24.9}function LON1m(){return -79.9}
+const STATE_COLOR=['#7d8b93','#4fc07a','#ffc23a','#ff9a1f','#ff6a1f','#ff4a1f'];
+let ways=null,wayStat=null,mapReady=false,lastLevelDrawn=null,frame=0,cpMarkers=[];
+const wcan=typeof document!=='undefined'&&document.createElement?document.createElement('canvas'):null;
+const cellLL=i=>[LON0+(i%W)*STEP,LAT1-((i/W)|0)*STEP];
+if(MAP){
+  MAP.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-left');
+  MAP.on('load',async()=>{
+    const [rj,zj]=await Promise.all([fetch('roads.geojson').then(r=>r.json()),fetch('zones.geojson').then(r=>r.json())]);
+    ways=rj.cells.map(c=>Int32Array.from(c));wayStat=new Int8Array(ways.length).fill(-1);
+    MAP.addSource('water',{type:'image',url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',coordinates:[[LON0-STEP/2,LAT1+STEP/2],[LON0+(W-.5)*STEP,LAT1+STEP/2],[LON0+(W-.5)*STEP,LAT1-(H-.5)*STEP],[LON0-STEP/2,LAT1-(H-.5)*STEP]]});
+    MAP.addLayer({id:'water',type:'raster',source:'water',paint:{'raster-opacity':0.8,'raster-resampling':'linear','raster-fade-duration':0}});
+    MAP.addSource('zones',{type:'geojson',data:{type:'FeatureCollection',features:zj.features}});
+    const zc=['match',['get','z'],'A','#ff4646','B','#ff9628','C','#f5d73c','D','#5ac86e','E','#5096ff','#888'];
+    MAP.addLayer({id:'zones-fill',type:'fill',source:'zones',layout:{visibility:'none'},paint:{'fill-color':zc,'fill-opacity':0.22}});
+    MAP.addLayer({id:'zones-line',type:'line',source:'zones',layout:{visibility:'none'},paint:{'line-color':zc,'line-width':1.2,'line-opacity':0.9}});
+    MAP.addSource('roads',{type:'geojson',data:{type:'FeatureCollection',features:rj.features},attribution:'Roads &copy; OpenStreetMap contributors (ODbL)'});
+    const wdf=add=>['interpolate',['linear'],['zoom'],8,['+',add,['*',0.3,['max',1,['get','l']]]],11,['+',add,['*',0.7,['max',1,['get','l']]]],14,['+',add,['*',1.6,['max',1,['get','l']]]],16,['+',add,['*',3,['max',1,['get','l']]]]];const wd=wdf(0);
+    MAP.addLayer({id:'roads-casing',type:'line',source:'roads',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#000','line-opacity':0.55,'line-width':wdf(1.2)}});
+    MAP.addLayer({id:'roads',type:'line',source:'roads',layout:{'line-cap':'round','line-join':'round'},paint:{'line-width':wd,
+      'line-color':['match',['coalesce',['feature-state','s'],0],0,STATE_COLOR[0],1,STATE_COLOR[1],2,STATE_COLOR[2],3,STATE_COLOR[3],4,STATE_COLOR[4],5,STATE_COLOR[5],9,'#d10000',STATE_COLOR[0]]}});
+    const ex=roadIdx.filter(i=>exit[i]).map(i=>({type:'Feature',properties:{},geometry:{type:'Point',coordinates:cellLL(i)}}));
+    MAP.addSource('exits',{type:'geojson',data:{type:'FeatureCollection',features:ex}});
+    MAP.addLayer({id:'exits',type:'circle',source:'exits',paint:{'circle-radius':5,'circle-color':'#3ddc6a','circle-stroke-color':'#fff','circle-stroke-width':1.5}});
+    if(keysCell>=0){const el=document.createElement('div');el.className='kt';el.textContent='K';el.title='Keys terminal (SW end of US-1 in the grid): demand injected here';new maplibregl.Marker({element:el}).setLngLat(cellLL(keysCell)).addTo(MAP)}
+    mapReady=true;lastLevelDrawn=null;
+    $('zones').onchange=()=>{for(const l of ['zones-fill','zones-line'])MAP.setLayoutProperty(l,'visibility',$('zones').checked?'visible':'none')};
+  });
+  $('base').onchange=()=>{for(const l of ['usgs','dark','osm'])MAP.setLayoutProperty(l,'visibility',l===$('base').value?'visible':'none')};
+}
+function drawWater(){ // flood from the 3DEP grid at the current level, bilinear-upscaled so it is not blocky
+  const sm=document.createElement('canvas');sm.width=W;sm.height=H;const sx=sm.getContext('2d'),im=sx.createImageData(W,H),lv=level*ft;
+  for(let i=0;i<N;i++)if(flood[i]&&!water[i]){const dp=Math.min(1,Math.max(0,(lv-elev[i])/3));im.data[i*4]=20;im.data[i*4+1]=150+Math.round(40*(1-dp));im.data[i*4+2]=255;im.data[i*4+3]=Math.round(110+110*dp)}
+  sx.putImageData(im,0,0);wcan.width=W*3;wcan.height=H*3;const c=wcan.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.filter='blur(2px)';c.drawImage(sm,0,0,W*3,H*3);
+  MAP.getSource('water').updateImage({url:wcan.toDataURL('image/png')});
+}
+function mapUpdate(){
+  if(!mapReady)return;
+  if(lastLevelDrawn!==level){lastLevelDrawn=level;drawWater()}
+  if(frame++%4)return;
+  for(let w=0;w<ways.length;w++){const wc=ways[w];let mx=0,cl=0;
+    for(let q=0;q<wc.length;q++){const i=wc[q];if(!open[i])cl++;else{const v=B[i]/cs[i];if(v>mx)mx=v}}
+    const st=cl*2>=wc.length?9:mx<0.02?0:mx<0.1?1:mx<0.2?2:mx<0.3?3:mx<0.45?4:5;
+    if(st!==wayStat[w]){wayStat[w]=st;MAP.setFeatureState({source:'roads',id:w},{s:st})}}
+}
+function updateChoke(c){
+  if(!MAP||!mapReady)return;for(const m of cpMarkers)m.remove();cpMarkers=[];
+  c.slice(0,5).forEach((x,k)=>{const el=document.createElement('div');el.className='cp';el.textContent=(k+1)+'. '+x.road;cpMarkers.push(new maplibregl.Marker({element:el}).setLngLat([x.lon,x.lat]).addTo(MAP))});
+}
+function draw(){
+  let cong=0;for(const i of roadIdx)if(open[i]&&B[i]/cs[i]>0.25)cong++;
+  let fl=0,capSum=0,csSum=0;for(const i of roadIdx){if(!open[i])fl++;capSum+=cap[i]*cs[i];csSum+=cs[i]}
+  $('m1').textContent=fl+' / '+roadIdx.length;
+  $('m2').textContent=(100*capSum/csSum).toFixed(0)+'%';
+  $('m3').textContent=cong;
+  let cut=0;for(const i of roadIdx)if(Dx[i]<0)cut+=B[i]; /* closed roads or roads cut off from every exit */const strandedTot=stranded+cut;$('m4').textContent=strandedTot.toFixed(1);
+  $('m5').textContent=evacuated.toFixed(1)+' / '+injected.toFixed(1);
+  $('m6').textContent=injected>0?(100*evacuated/injected).toFixed(0)+'%':'–';
+  if(t%20===0){const c=chokepoints();updateChoke(c);$('choke').innerHTML=c.length?'<table style="width:100%;font-size:12px;border-collapse:collapse"><tr class="muted"><td>road (OSM)</td><td>jam cells</td><td>jam cell-steps</td><td>first jam</td><td>where</td></tr>'+c.map(x=>`<tr><td>${esc(x.road)}</td><td>${x.cells}</td><td>${x.jamSteps}</td><td>t=${x.firstStep}</td><td>${x.lat},${x.lon}</td></tr>`).join('')+'</table>':'no congestion yet'}
+  mapUpdate();
+  return {fl,cap:capSum/csSum,cong,eff:injected>0?evacuated/injected:0,stranded:strandedTot};
+}
+$('datanote').innerHTML=`${roadIdx.length} road cells (OSM motorway/trunk/primary); lanes tag missing on <b>${lanesMissing}</b> cells${lanesMissing?' (treated as 1 lane, a lower bound)':' (every cell has at least one lane-tagged way)'}; ${bridgeCells} bridge cells are modelled at ground level + 0.8 m (no real deck heights). Demand: even over ${zoneA.length} road cells in Zone A plus a Keys terminal (no population data yet). Exits: ${nExits} cells on the north/west edge.`;
+// ---------- controls ----------
+const bind=(id,out,fmt,cb)=>$(id).oninput=e=>{$(out).textContent=(+e.target.value).toFixed(fmt);cb&&cb()};
+bind('lvl','lvlv',1,()=>{level=+$('lvl').value;computeFlood();for(const i of roadIdx)if(A[i]>cap[i])A[i]=cap[i]});
+bind('inflow','inv',2);bind('keys','ksv',0);bind('f','fv',3);bind('k','kv',1);
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'Pause':'Run'};
+$('reset').onclick=()=>{level=+$('lvl').value;resetState()};
+$('sweep').onclick=async()=>{ // headless sweep: efficiency vs water level
+  const was=running;running=false;const rows=[];$('sweepout').textContent='sweeping…';
+  for(let L=0;L<=12;L+=2){level=L;resetState();for(let s=0;s<2500;s++)step();const m=draw();rows.push(`${String(L).padStart(2)} ft → clearance ${(100*m.eff).toFixed(0)}%, capacity ${(100*m.cap).toFixed(0)}%, congested ${m.cong}`);await new Promise(r=>setTimeout(r))}
+  $('sweepout').innerHTML='<h2>Sweep (2500 steps each)</h2><pre style="font-size:12px;margin:0">'+rows.join('\n')+'</pre>';
+  level=+$('lvl').value;resetState();running=was};
+let liveFt=null; // null = nothing safe to apply
+async function loadLive(refresh){
+  const apply=$('useLive');apply.disabled=true;liveFt=null;
+  $('live').textContent='fetching…';
+  try{const r=await (await fetch('/api/live'+(refresh?'?refresh=true':''))).json();
+    const arr=x=>Array.isArray(x)?x:[];
+    const ok=Number.isFinite(r.water_above_normal_ft)&&!r.degraded;      // never apply a placeholder / non-number
+    liveFt=ok?r.water_above_normal_ft:null;apply.disabled=!ok;
+    const safeUrl=u=>/^https?:\/\//i.test(String(u))?String(u):'#';
+    $('live').innerHTML=(r.snapshot?`<div class="warn">SNAPSHOT from ${esc(r.fetched||'earlier')} (live feed failed)</div>`:'')+
+      `<div><b>${esc(r.headline||'')}</b></div><div class="muted">Water above normal: <b>${ok?esc(liveFt)+' ft':'n/a'}</b> · confidence ${esc(r.confidence||'?')}</div>`+
+      (arr(r.advisories).length?'<ul>'+arr(r.advisories).map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul>':'')+
+      (arr(r.closures).length?'<div class="warn">Closures</div><ul>'+arr(r.closures).map(c=>'<li>'+esc(c&&c.road)+': '+esc(c&&c.note)+'</li>').join('')+'</ul>':'')+
+      (arr(r.sources).length?'<div class="muted">Sources: '+arr(r.sources).slice(0,5).map(x=>`<a target="_blank" rel="noopener" href="${esc(safeUrl(x&&x.url))}">${esc(String(x&&x.title||'source').slice(0,28))}</a>`).join(' · ')+'</div>':'')+(r.error?'<div class="warn">'+esc(r.error)+'</div>':'')}
+  catch(e){$('live').textContent='live feed unavailable: '+e}
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+const IRMA={url:'https://www.nhc.noaa.gov/data/tcr/AL112017_Irma.pdf',label:'NHC Tropical Cyclone Report: Hurricane Irma (2017)',
+  note:'NHC reports maximum inundation of 4 to 6 ft above ground level in parts of Miami-Dade, especially along Biscayne Bay. Our model compares a uniform water level to USGS 3DEP ground elevation with a connectivity-aware bathtub, so treat it as an illustrative scenario, not a reconstruction.'};
+function preset(ft){$('lvl').value=ft;$('lvl').oninput({target:$('lvl')});
+  $('presetsrc').innerHTML=`Irma ${ft} ft: <a target="_blank" rel="noopener" href="${IRMA.url}">${esc(IRMA.label)}</a><br>${esc(IRMA.note)}`}
+$('irmaLo').onclick=()=>preset(4);$('irmaHi').onclick=()=>preset(6);
+$('useLive').onclick=()=>{if(liveFt===null)return;$('lvl').value=Math.min(12,Math.max(0,liveFt));$('lvl').oninput({target:$('lvl')})};
+$('refresh').onclick=()=>loadLive(true);
+resetState();loadLive();
+(function loop(){if(running)for(let s=0;s<6;s++)step();draw();requestAnimationFrame(loop)})();
+</script></body></html>
