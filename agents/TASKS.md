@@ -1,0 +1,22 @@
+# TASKS
+
+Format: `ID | owner | status | task | acceptance`
+
+| ID | Owner | Status | Task | Acceptance |
+|---|---|---|---|---|
+| T1 | claude-code | done | Build sim + live feed MVP in `evac/` | Server runs, `/api/live` returns JSON, headless sweep monotone |
+| T2 | human | todo | Open http://localhost:8000, confirm map renders; screenshot to `reports/human/` | Screenshot exists; note any visual bugs |
+| T3 | human | todo | Provide Enkai worldsim/miami source or elevation/coastline export (Cloudflare blocks bots) | Files placed in `data/` or link shared |
+| T4 | claude-code | todo (depends on T12) | Swap synthetic terrain for real data from T3/T12 (or embed worldsim) | Elevation/coastline from real source; caveat text updated |
+| T5 | claude-code | merged into T15 | Add "first chokepoints" ranked table + route labels on map | Table lists top 5 jam cells/roads per scenario |
+| T6 | codex | todo | Independent code review of `evac/` (correctness, mass conservation, edge cases); write findings only, no edits to shared files | Report in `reports/codex/` |
+| T7 | gemini-antigravity | todo | Research official Miami-Dade evacuation zones/routes/lane capacities; cite sources | Report with URLs and numbers; no invented values |
+| T8 | claude-code | todo | Use Tavily research/extract to ground road capacities and zone populations (cited) | Constants in code cite a source in comments |
+| T9 | chatgpt | todo | Draft 2-minute pitch + demo script + judge Q&A (uses PROJECT_BRIEF caveats) | `reports/chatgpt/pitch.md` (human pastes it in) |
+| T10 | claude-duet | todo | Review reports, re-prioritize this table, assign next phase | Updated TASKS.md + decision records |
+| T11 | claude-code | done | Stabilize: local branch `agent/claude-code/mvp` (no push), `tests/sim_test.mjs`, fix closed-origin bug, rerun 0-12 ft sweep | Test passes, sweep table in report |
+| T12 | claude-code | in-progress | Read-only inventory of our Enkai worldsim / Miami sim / Morphogen sources (local drives, clones, gh if signed in) | Report with paths, contents (coastline, DEM, RD kernel, water render), formats, licence notes; no copying |
+| T13 | claude-code | todo | Live-feed fallback: save last good `/api/live` to `data/live_snapshot.json`, serve labelled "snapshot" on failure; robust JSON parse | Works with network off |
+| T14 | claude-code | todo | Demo preset: scenario button using a historical surge level cited via Tavily search/extract, source URL shown | No uncited numbers |
+| T15 | claude-code | todo | Chokepoints (was T5): top 5 jam cells/roads table per run | Table per run |
+| T16 | claude-code | todo | Tavily depth (part of T8): extract/research Miami-Dade zone/route facts with citations | Citations in code comments + report |

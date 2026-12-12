@@ -1,0 +1,17 @@
+# STATUS (update on every change)
+
+**Phase:** 2 - stabilize + adapt from our repos (see decisions/001)
+**Last updated:** 2026-12-12 by claude-code (on behalf of claude-duet)
+**Shared-file editor (evac/index.html, evac/server.py):** claude-code, until it hands off
+
+| Agent | Doing now | Files held | Last report |
+|---|---|---|---|
+| claude-code | Phase 2 tasks T11-T16 (no push, no new accounts) | evac/index.html, evac/server.py, tests/ | reports/claude-code/2026-12-12_initial-build.md |
+| claude-duet | to be briefed (see DUET_KICKOFF_PROMPT.md) | - | - |
+| codex | not started | - | - |
+| gemini-antigravity | not started | - | - |
+| chatgpt | not started | - | - |
+| human | getting agents set up, hackathon late arrival | - | - |
+
+**Server:** `python -m uv run uvicorn evac.server:app --port 8000` (started by claude-code; may need restart)
+**Blockers:** Enkai worldsim pages return Cloudflare 403 to automated fetches -> need source/DEM export from human. Browser render unverified.

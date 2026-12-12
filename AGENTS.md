@@ -31,3 +31,9 @@ Start with the `tavily-search` skill.
 - **Environment & tooling:** Python is managed with `uv`. Run `uv sync` once, then `uv run <command>`. Secrets live in `.env` (see `.env.example`) — never commit or print their values.
 - **Style:** keep examples short and hackable. One notebook or script should show one clear idea.
 - **Build Day projects:** the ideas in `IDEAS.md` under "More ideas" and the demo questions in the scripts are illustrations only. Do not propose them as the builder's project. Ask which track and problem area they picked, then help them build that.
+
+## Team coordination (humans + multiple agents)
+This project is worked on by several agents at once (claude-code, claude-duet, codex, gemini-antigravity, chatgpt) and a human.
+Before doing anything, read `agents/README.md`, `agents/PROJECT_BRIEF.md`, `agents/PROTOCOL.md`, `agents/STATUS.md`, `agents/TASKS.md`.
+Claim a task in `agents/TASKS.md`, write reports only in `agents/reports/<your-agent-name>/`, and never print or commit `.env` values.
+Our project is Track 3 (Ready for Anything): the South Florida evacuation-overflow simulator in `evac/`. This overrides the "do not propose a project" note above: the project is already chosen.
