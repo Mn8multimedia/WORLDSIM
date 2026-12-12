@@ -26,6 +26,7 @@ button{background:#1c5d8c;border:0;color:#fff;padding:7px 12px;border-radius:5px
 <label>Evacuee inflow: <b id="inv">0.08</b><input id="inflow" type="range" min="0.02" max="0.6" step="0.01" value="0.08"></label>
 <label>Capacity recovery f: <b id="fv">0.020</b><input id="f" type="range" min="0.01" max="0.08" step="0.001" value="0.02"></label>
 <label>Congestion sensitivity k: <b id="kv">2.0</b><input id="k" type="range" min="0.5" max="8" step="0.1" value="2"></label>
+<div style="margin-top:8px"><b>Historical presets</b> <span class="muted">(cited)</span><br><button id="irmaLo">Irma low: 4 ft</button><button id="irmaHi">Irma high: 6 ft</button></div><div id="presetsrc" class="muted"></div>
 <button id="run">Pause</button><button id="reset">Reset</button><button id="sweep">Sweep 0–12 ft</button>
 
 <h2>Metrics</h2>
@@ -36,6 +37,7 @@ button{background:#1c5d8c;border:0;color:#fff;padding:7px 12px;border-radius:5px
 <div class="stat"><span>Evacuated (reached exits)</span><b id="m5">–</b></div>
 <div class="stat"><span>Relative clearance index</span><b id="m6">–</b></div>
 <div id="sweepout" class="muted"></div>
+<h2>First chokepoints</h2><div id="choke" class="muted">run the sim…</div>
 
 <h2>Legend</h2>
 <div class="lg"><span style="background:#0a3a55"></span>water<span style="background:#2a4a35"></span>land<span style="background:#18d0ff"></span>flooded<span style="background:#8895a3"></span>road<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div>
@@ -83,13 +85,13 @@ const ROADS={
  JOINK:[[-80.48,25.80],[-80.45,25.76]],
  JOINP:[[-80.31,26.00],[-80.32,26.00]]
 };
-const road=new Uint8Array(N);
-function seg(a,b){const n=Math.ceil(Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]))/STEP*3);let px=null,py=null;
+const road=new Uint8Array(N),rid_=new Int16Array(N);const RKEYS=Object.keys(ROADS);
+function seg(a,b,rid){const n=Math.ceil(Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]))/STEP*3);let px=null,py=null;
  for(let i=0;i<=n;i++){const t=i/n,x=gx(a[0]+(b[0]-a[0])*t),y=gy(a[1]+(b[1]-a[1])*t);
   if(x<0||y<0||x>=W||y>=H)continue;
-  if(px!==null&&x!==px&&y!==py)road[idx(x,py)]=1; // keep 4-connected
-  road[idx(x,y)]=1;px=x;py=y}}
-for(const k in ROADS){const p=ROADS[k];for(let i=0;i<p.length-1;i++)seg(p[i],p[i+1])}
+  if(px!==null&&x!==px&&y!==py){road[idx(x,py)]=1;rid_[idx(x,py)]=rid} // keep 4-connected
+  road[idx(x,y)]=1;rid_[idx(x,y)]=rid;px=x;py=y}}
+RKEYS.forEach((k,ki)=>{const p=ROADS[k];for(let i=0;i<p.length-1;i++)seg(p[i],p[i+1],ki+1)});
 for(let i=0;i<N;i++)if(road[i])water[i]=0; // causeways / Keys are land
 
 // ---------- synthetic elevation (m) ----------
@@ -118,6 +120,7 @@ const originSet=new Set(origins.map(o=>o.i));
 const roadIdx=[];for(let i=0;i<N;i++)if(road[i])roadIdx.push(i);
 
 // ---------- reaction-diffusion state ----------
+const jam=new Int32Array(N),first=new Int32Array(N).fill(-1);
 const A=new Float32Array(N),B=new Float32Array(N),A2=new Float32Array(N),B2=new Float32Array(N),cap=new Float32Array(N),open=new Uint8Array(N);
 let level=3,Da=0.1,Db=0.02,evacuated=0,injected=0,stranded=0,t=0,running=true;
 const ft=0.3048;
@@ -129,7 +132,7 @@ function computeFlood(){ // road deck sits ~0.8 m above ground; capacity fades a
   for(let h=0;h<qq.length;h++){const i=qq[h],x=i%W;for(const j of [i+1,i-1,i+W,i-W]){if(j<0||j>=N||!open[j]||Dx[j]>=0)continue;
     if((j===i+1&&x===W-1)||(j===i-1&&x===0))continue;Dx[j]=Dx[i]+1;nxt[j]=i;qq.push(j)}}
 }
-function resetState(){A.fill(0);B.fill(0);computeFlood();for(const i of roadIdx)A[i]=cap[i];evacuated=injected=stranded=t=0}
+function resetState(){jam.fill(0);first.fill(-1);A.fill(0);B.fill(0);computeFlood();for(const i of roadIdx)A[i]=cap[i];evacuated=injected=stranded=t=0}
 const dB=new Float32Array(N),QMAX=0.5,BMAX=1;
 function step(){
   const f=+$('f').value,k=+$('k').value,inflow=+$('inflow').value;
@@ -149,11 +152,18 @@ function step(){
   }
   for(const i of roadIdx){
     if(!open[i]){stranded+=B[i];A[i]=0;B[i]=0;continue}
-    A[i]=A2[i];B[i]=Math.max(0,B[i]+dB[i]);
+    A[i]=A2[i];B[i]=Math.max(0,B[i]+dB[i]);if(B[i]>0.25){jam[i]++;if(first[i]<0)first[i]=t}
     if(exit[i]){evacuated+=B[i];B[i]=0}
   }
   t++;
 }
+// ---------- chokepoints: roads ranked by congested time ----------
+const ROADNAME={I95:'I-95',TPK:"Florida's Turnpike",ALLEY:'Alligator Alley (I-75)',US1N:'US-1 (south)',KEYS:'US-1 Keys / 18-Mile Stretch',A1A:'A1A (beach)',MACARTHUR:'MacArthur Cswy',TUTTLE:'Julia Tuttle Cswy',KEYBISC:'Rickenbacker/Key Biscayne',SR836:'SR-836',SR826:'SR-826 Palmetto',KROME:'Krome Ave (US-27)',SR84:'SR-84',TAMIAMI:'Tamiami Trail (US-41)',JOINW:'connector',JOINK:'connector',JOINP:'connector'};
+function chokepoints(n=5){const agg={};
+  for(const i of roadIdx){if(first[i]<0)continue;const r=rid_[i];if(!r)continue;const a=agg[r]||(agg[r]={cells:0,steps:0,first:1e9,worst:-1,wj:0});
+    a.cells++;a.steps+=jam[i];if(first[i]<a.first)a.first=first[i];if(jam[i]>a.wj){a.wj=jam[i];a.worst=i}}
+  return Object.entries(agg).map(([r,a])=>({road:ROADNAME[RKEYS[r-1]]||RKEYS[r-1],cells:a.cells,firstStep:a.first,jamSteps:a.steps,lat:+(LAT1-((a.worst/W)|0)*STEP).toFixed(3),lon:+(LON0+(a.worst%W)*STEP).toFixed(3)}))
+   .sort((x,y)=>y.jamSteps-x.jamSteps).slice(0,n)}
 // ---------- rendering ----------
 const cv=$('c');cv.width=W;cv.height=H;const ctx=cv.getContext('2d'),img=ctx.createImageData(W,H);
 function $(id){return document.getElementById(id)}
@@ -181,6 +191,7 @@ function draw(){
   let cut=0;for(const i of roadIdx)if(open[i]&&Dx[i]<0)cut+=B[i];const strandedTot=stranded+cut;$('m4').textContent=strandedTot.toFixed(1);
   $('m5').textContent=evacuated.toFixed(1)+' / '+injected.toFixed(1);
   $('m6').textContent=injected>0?(100*evacuated/injected).toFixed(0)+'%':'–';
+  if(t%20===0){const c=chokepoints();$('choke').innerHTML=c.length?'<table style="width:100%;font-size:12px;border-collapse:collapse"><tr class="muted"><td>road</td><td>jam cells</td><td>first jam</td><td>where</td></tr>'+c.map(x=>`<tr><td>${esc(x.road)}</td><td>${x.cells}</td><td>t=${x.firstStep}</td><td>${x.lat},${x.lon}</td></tr>`).join('')+'</table>':'no congestion yet'}
   return {fl,cap:capSum/roadIdx.length,cong,eff:injected>0?evacuated/injected:0,stranded:strandedTot};
 }
 // ---------- controls ----------
@@ -198,13 +209,18 @@ let liveFt=0;
 async function loadLive(refresh){
   $('live').textContent='fetching…';
   try{const r=await (await fetch('/api/live'+(refresh?'?refresh=true':''))).json();liveFt=r.water_above_normal_ft||0;
-    $('live').innerHTML=`<div><b>${esc(r.headline||'')}</b></div><div class="muted">Water above normal: <b>${liveFt} ft</b> · confidence ${esc(r.confidence||'?')}</div>`+
+    $('live').innerHTML=(r.snapshot?`<div class="warn">SNAPSHOT from ${esc(r.fetched||'earlier')} (live feed failed)</div>`:'')+`<div><b>${esc(r.headline||'')}</b></div><div class="muted">Water above normal: <b>${liveFt} ft</b> · confidence ${esc(r.confidence||'?')}</div>`+
       (r.advisories&&r.advisories.length?'<ul>'+r.advisories.map(a=>'<li>'+esc(a)+'</li>').join('')+'</ul>':'')+
       (r.closures&&r.closures.length?'<div class="warn">Closures</div><ul>'+r.closures.map(c=>'<li>'+esc(c.road)+': '+esc(c.note)+'</li>').join('')+'</ul>':'')+
       (r.sources&&r.sources.length?'<div class="muted">Sources: '+r.sources.slice(0,5).map(s=>`<a target="_blank" rel="noopener" href="${esc(s.url)}">${esc(s.title.slice(0,28))}</a>`).join(' · ')+'</div>':'')+(r.error?'<div class="warn">'+esc(r.error)+'</div>':'')}
   catch(e){$('live').textContent='live feed unavailable: '+e}
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+const IRMA={url:'https://www.nhc.noaa.gov/data/tcr/AL112017_Irma.pdf',label:'NHC Tropical Cyclone Report: Hurricane Irma (2017)',
+  note:'NHC reports maximum inundation of 4 to 6 ft above ground level in parts of Miami-Dade, especially along Biscayne Bay. Our model compares this to a synthetic elevation, so treat it as an illustrative scenario, not a reconstruction.'};
+function preset(ft){$('lvl').value=ft;$('lvl').oninput({target:$('lvl')});
+  $('presetsrc').innerHTML=`Irma ${ft} ft: <a target="_blank" rel="noopener" href="${IRMA.url}">${esc(IRMA.label)}</a><br>${esc(IRMA.note)}`}
+$('irmaLo').onclick=()=>preset(4);$('irmaHi').onclick=()=>preset(6);
 $('useLive').onclick=()=>{$('lvl').value=liveFt;$('lvl').oninput({target:$('lvl')})};
 $('refresh').onclick=()=>loadLive(true);
 resetState();loadLive();

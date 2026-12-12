@@ -6,7 +6,7 @@
 
 | Agent | Doing now | Files held | Last report |
 |---|---|---|---|
-| claude-code | Phase 2 tasks T11-T16 (no push, no new accounts) | evac/index.html, evac/server.py, tests/ | reports/claude-code/2026-12-12_initial-build.md |
+| claude-code | T11-T16 done/partial, stopped and waiting for duet's choice from T12 | evac/index.html, evac/server.py, tests/ | reports/claude-code/2026-12-12_initial-build.md |
 | claude-duet | to be briefed (see DUET_KICKOFF_PROMPT.md) | - | - |
 | codex | not started | - | - |
 | gemini-antigravity | not started | - | - |
@@ -14,4 +14,5 @@
 | human | getting agents set up, hackathon late arrival | - | - |
 
 **Server:** `python -m uv run uvicorn evac.server:app --port 8000` (started by claude-code; may need restart)
-**Blockers:** Enkai worldsim pages return Cloudflare 403 to automated fetches -> need source/DEM export from human. Browser render unverified.
+**Blockers:** (1) duet/human must choose what to adapt from T12 (options A/B/C in the T12 report). (2) human: allow copying from C:\ENKAI? (3) human: open http://localhost:8000 and confirm the UI renders (never seen in a browser).
+**Old blockers:** Enkai worldsim pages return Cloudflare 403 to automated fetches -> need source/DEM export from human. Browser render unverified.

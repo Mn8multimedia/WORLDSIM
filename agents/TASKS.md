@@ -15,8 +15,8 @@ Format: `ID | owner | status | task | acceptance`
 | T9 | chatgpt | todo | Draft 2-minute pitch + demo script + judge Q&A (uses PROJECT_BRIEF caveats) | `reports/chatgpt/pitch.md` (human pastes it in) |
 | T10 | claude-duet | todo | Review reports, re-prioritize this table, assign next phase | Updated TASKS.md + decision records |
 | T11 | claude-code | done | Stabilize: local branch `agent/claude-code/mvp` (no push), `tests/sim_test.mjs`, fix closed-origin bug, rerun 0-12 ft sweep | Test passes, sweep table in report |
-| T12 | claude-code | in-progress | Read-only inventory of our Enkai worldsim / Miami sim / Morphogen sources (local drives, clones, gh if signed in) | Report with paths, contents (coastline, DEM, RD kernel, water render), formats, licence notes; no copying |
-| T13 | claude-code | todo | Live-feed fallback: save last good `/api/live` to `data/live_snapshot.json`, serve labelled "snapshot" on failure; robust JSON parse | Works with network off |
-| T14 | claude-code | todo | Demo preset: scenario button using a historical surge level cited via Tavily search/extract, source URL shown | No uncited numbers |
-| T15 | claude-code | todo | Chokepoints (was T5): top 5 jam cells/roads table per run | Table per run |
-| T16 | claude-code | todo | Tavily depth (part of T8): extract/research Miami-Dade zone/route facts with citations | Citations in code comments + report |
+| T12 | claude-code | done (see reports/claude-code/2026-12-12_T12-repo-inventory.md) | Read-only inventory of our Enkai worldsim / Miami sim / Morphogen sources (local drives, clones, gh if signed in) | Report with paths, contents (coastline, DEM, RD kernel, water render), formats, licence notes; no copying |
+| T13 | claude-code | done | Live-feed fallback: save last good `/api/live` to `data/live_snapshot.json`, serve labelled "snapshot" on failure; robust JSON parse | Works with network off |
+| T14 | claude-code | done | Demo preset: scenario button using a historical surge level cited via Tavily search/extract, source URL shown | No uncited numbers |
+| T15 | claude-code | done | Chokepoints (was T5): top 5 jam cells/roads table per run | Table per run |
+| T16 | claude-code | partial (facts file done; lane capacities and zone populations not found) | Tavily depth (part of T8): extract/research Miami-Dade zone/route facts with citations | Citations in code comments + report |
