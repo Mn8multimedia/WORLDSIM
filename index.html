@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore evacuation overflow in Miami with an interactive simulation, FDOT traffic cameras, and a sourced conditions brief.">
+  <title>Enkai WorldSim | Miami Evacuation Overflow</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0a141e;--surface:#101e2b;--line:#263a4b;--fg:#edf6ff;--muted:#afc1d1;--accent:#74ead4}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,Segoe UI,sans-serif}
+    a{color:var(--accent);text-underline-offset:.2em}
+    a:focus-visible{outline:3px solid var(--accent);outline-offset:5px}
+    .frame{width:min(1200px,calc(100% - 48px));margin-inline:auto}
+    header{border-bottom:1px solid var(--line)}
+    header .frame{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{color:var(--fg);font-weight:760;letter-spacing:-.02em;text-decoration:none}
+    nav{display:flex;gap:22px;flex-wrap:wrap}
+    nav a{color:var(--muted);font-size:.9rem;text-decoration:none}
+    nav a:hover,nav a:focus-visible{color:var(--fg)}
+    .hero{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:48px;align-items:center;padding:58px 0 40px}
+    .release{font-weight:700;color:var(--accent);font-size:.85rem}
+    h1,h2,h3,p{margin:0}
+    h1{font-size:clamp(2.65rem,5.5vw,5.4rem);line-height:.97;letter-spacing:-.062em;max-width:9ch;margin:12px 0 20px}
+    .lede{max-width:42ch;font-size:clamp(1rem,1.8vw,1.22rem);color:var(--muted)}
+    .actions{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0 14px}
+    .button{display:inline-flex;align-items:center;padding:9px 15px;min-height:46px;border:1px solid var(--line);border-radius:7px;color:var(--fg);font-weight:700;text-decoration:none}
+    .button.primary{background:var(--accent);border-color:var(--accent);color:#052f2c}
+    .button:hover{border-color:var(--accent)}
+    .note{color:var(--muted);font-size:.85rem;max-width:47ch}
+    figure{margin:0;overflow:hidden;border:1px solid var(--line);background:var(--surface);border-radius:13px}
+    figure img{display:block;width:100%;height:auto;aspect-ratio:1.53;object-fit:cover;object-position:center bottom}
+    figcaption{padding:12px 15px;color:var(--muted);background:var(--surface);font-size:.86rem}
+    .workflow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+    .workflow article{padding:21px 23px 21px 0}
+    .workflow article+article{border-left:1px solid var(--line);padding-left:23px}
+    h3{font-size:1rem;line-height:1.3}
+    .workflow p,.setup p{font-size:.92rem;color:var(--muted);margin-top:7px}
+    .setup{padding:30px 0 38px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    .setup h2{font-size:1.25rem}
+    code{font-size:.86rem}
+    footer{border-top:1px solid var(--line);padding:13px 0;color:var(--muted);font-size:.82rem}
+    @media(max-width:850px){.hero{gap:23px;padding-top:40px}.frame{width:min(100% - 34px,1200px)}}
+    @media(max-width:670px){
+      header .frame{min-height:60px}nav{gap:14px}
+      .hero,.setup{grid-template-columns:1fr}.hero{padding-top:30px}
+      h1{max-width:none}
+      .workflow{grid-template-columns:1fr}
+      .workflow article,.workflow article+article{padding:13px 0;border-left:0}
+      .workflow article+article{border-top:1px solid var(--line)}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="frame">
+      <a class="brand" href="./">Enkai WorldSim</a>
+      <nav aria-label="Project links">
+        <a href="#run">Run locally</a>
+        <a href="https://github.com/Mn8multimedia/WORLDSIM">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="hero" aria-labelledby="project-title">
+      <div>
+        <p class="release">Version 1 · Miami</p>
+        <h1 id="project-title">Enkai WorldSim</h1>
+        <p class="lede">Explore how storm surge and road closures change evacuation access across South Florida.</p>
+        <div class="actions">
+          <a class="button primary" href="./dist/share/index.html">Open version 1</a>
+          <a class="button" href="https://drive.google.com/file/d/1ZklcZNlDIbFlCm422Kz27O0xAKDJ-lxj/view?usp=drive_link">Watch the demo</a>
+        </div>
+        <p class="note">Synthetic terrain and approximate roads. Exploratory model, not for real evacuation decisions.</p>
+      </div>
+      <figure>
+        <img src="./assets/worldsim-v1-map.jpg" alt="Miami street map with simulated closure segments and FDOT camera pins">
+        <figcaption>Version 1’s Miami surge drill. At the same water level and inflow, two simulated causeway closures reduce origins with an exit path from three to two.</figcaption>
+      </figure>
+    </section>
+    <section class="workflow" aria-label="What you can do">
+      <article>
+        <h3>Test a closure</h3>
+        <p>Hold water and inflow steady, then compare clearance, stranded demand, and congestion.</p>
+      </article>
+      <article>
+        <h3>Open a traffic camera</h3>
+        <p>Select an FDOT camera pin for a separate view of road conditions.</p>
+      </article>
+      <article>
+        <h3>Read the evidence</h3>
+        <p>Check the dated Tavily and Claude conditions brief and follow its source links.</p>
+      </article>
+    </section>
+    <section class="setup" id="run" aria-labelledby="run-title">
+      <div>
+        <h2 id="run-title">Run locally</h2>
+        <p>Download <a href="https://raw.githubusercontent.com/Mn8multimedia/WORLDSIM/refs/heads/agent/codex/worldsim-demo/dist/share/index.html">the standalone HTML</a>, save it as <code>index.html</code>, and open it in a browser.</p>
+      </div>
+      <div>
+        <h2>Work on the project</h2>
+        <p>Use the <a href="https://github.com/Mn8multimedia/WORLDSIM#readme">repo README</a> for setup, local OSINT refresh, and tests.</p>
+      </div>
+    </section>
+  </main>
+  <footer><div class="frame">Claude Community × Tavily Build Day · Ready for Anything</div></footer>
+</body>
+</html>
