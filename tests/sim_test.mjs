@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const html = fs.readFileSync(path.join(here, '..', 'evac', 'index.html'), 'utf8');
+const html = fs.readFileSync(process.env.SIM_HTML || path.join(here, '..', 'evac', 'index.html'), 'utf8');
 const js = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const vals = { lvl: 3, inflow: 0.08, f: 0.02, k: 2 };
 const els = {};

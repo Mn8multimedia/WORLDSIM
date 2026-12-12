@@ -21,3 +21,7 @@ Format: `ID | owner | status | task | acceptance`
 | T15 | claude-code | done | Chokepoints (was T5): top 5 jam cells/roads table per run | Table per run |
 | T16 | claude-code | partial (facts file done; lane capacities and zone populations not found) | Tavily depth (part of T8): extract/research Miami-Dade zone/route facts with citations | Citations in code comments + report |
 | T17 | claude-code | done | Apply T6 findings 1-5: validate model JSON, safe snapshot (never 500, atomic write), stronger sim tests (mass balance, 10 ft, all exits closed), fix chokepoint test scope + show score, count newly flooded occupants as stranded | All tests pass, new tests cover 1-5, sweep rerun |
+| T18 | codex | todo | Page 2: "Miami Ready Brief" in `apps/ready-brief/` (see agents/CODEX_PROMPT_T18.md) | Runs on port 8010, offline tests pass, every fact cited, report + test results |
+| T19 | claude-code | in-progress | Page 1 shareable: package the evacuation simulator + collect all test results into `agents/test-results/` and a results page | Shareable page, results file with commands + outputs |
+| T20 | human | todo | Decide where to upload/share: push to WORLDSIM? publish pages? (claude-code will not push or publish without your yes) | Decision recorded |
+
