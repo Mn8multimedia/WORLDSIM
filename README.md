@@ -11,9 +11,9 @@ cd WORLDSIM
 
 1. Open [the standalone demo file](dist/share/index.html) in a browser.
 2. Select **Run WorldSim surge drill**. Compare exit access and stranded demand between the two columns.
-3. Load an FDOT camera image, then use **Test Turnpike closure** in the public traffic notice to run another what-if.
+3. Click a **CAM** pin on the OSINT map, then use **Test Turnpike closure** in the public traffic notice to run another what-if.
 
-The file includes a dated OSINT brief and works without API keys. The FDOT camera snapshots and evidence links use the public web.
+The file includes a dated OSINT brief and works without API keys. The interactive basemap uses [MapLibre](https://maplibre.org/) and [OpenFreeMap](https://openfreemap.org/) with OpenStreetMap data. Model roads and closures are drawn over the basemap. The basemap, FDOT camera snapshots, and evidence links use the public web.
 
 ## Refresh the evidence locally
 

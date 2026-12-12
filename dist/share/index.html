@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>Enkai WorldSim | Miami Evacuation</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0a1018;color:#dbe6f0;font:14px/1.45 system-ui,Segoe UI,sans-serif}
@@ -11,8 +12,12 @@ body{margin:0;background:#0a1018;color:#dbe6f0;font:14px/1.45 system-ui,Segoe UI
 #side,#evidence{padding:18px;overflow:auto;background:#101925}
 #side{border-right:1px solid #243548}#evidence{border-left:1px solid #243548}
 #main{display:grid;grid-template-rows:auto minmax(160px,1fr) auto;gap:11px;padding:16px;min-width:0;min-height:0}
-#map{display:grid;place-items:center;min-height:0;background:#0a2639;border:1px solid #283e51;border-radius:10px;overflow:hidden}
+#map{display:grid;place-items:center;position:relative;min-height:0;background:#0a2639;border:1px solid #283e51;border-radius:10px;overflow:hidden}
 canvas{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;min-height:0}
+#geoMap{position:absolute;inset:0;visibility:hidden}.geo-ready #geoMap{visibility:visible}
+.geo-ready #c{visibility:hidden}.geo-ready .maplibregl-canvas{image-rendering:auto;object-fit:initial}
+.camera-pin{border:1px solid #a0ffef;background:#113c43;color:#b9fff1;border-radius:50%;width:29px;height:29px;padding:0;margin:0;font-size:9px;font-weight:800;letter-spacing:.03em;box-shadow:0 0 0 3px #0c1826,0 0 14px #59dac872}
+.camera-pin:hover,.camera-pin[aria-pressed=true]{background:#59dac8;color:#092d32}
 h1{font-size:27px;line-height:1.1;letter-spacing:-.045em;margin:0 0 6px}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#8fb4ce;margin:16px 0 6px}
 small,.muted{color:#a0b6c9}label{display:block;margin-top:8px}input[type=range]{width:100%}
@@ -69,10 +74,10 @@ details summary{cursor:pointer;color:#a8c9df}details[open]{margin-bottom:7px}
   <h2>Chokepoints by congestion</h2><div id="choke" class="muted">Run the sim to see congestion.</div>
 </aside>
 <main id="main">
-  <div class="maptools"><strong>Evacuation network</strong><div><button id="regionalView" aria-pressed="true">South Florida</button><button id="miamiView" aria-pressed="false">Miami focus</button></div></div>
-  <div id="map"><canvas id="c" aria-label="Simulated evacuation network"></canvas></div>
+  <div class="maptools"><strong>South Florida OSINT map</strong><div><button id="regionalView" aria-pressed="true">South Florida</button><button id="miamiView" aria-pressed="false">Miami focus</button></div></div>
+  <div id="map"><div id="geoMap" aria-label="Interactive South Florida street map with traffic cameras and simulation overlays"></div><canvas id="c" aria-label="Offline simulated evacuation network"></canvas></div>
   <div><section class="panel" aria-live="polite"><h2>Closure impact · 2,500 steps</h2><div id="compareOutput" class="muted">Choose a road closure and compare it with the same surge and inflow.</div></section>
-  <div class="lg"><span style="background:#18d0ff"></span>flooded<span style="background:#ff5a9b"></span>closure<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div></div>
+  <div class="lg"><span style="background:#59dac8"></span>FDOT camera<span style="background:#18d0ff"></span>modeled flood<span style="background:#ff5a9b"></span>simulated closure<span style="background:#ff8a1f"></span>evacuees<span style="background:#ff2a2a"></span>jam<span style="background:#3ddc6a"></span>exit<span style="background:#ffd23f"></span>origin</div></div>
 </main>
 <aside id="evidence" aria-label="Traffic cameras and public sources">
   <section class="panel"><h2>SoFlo traffic cameras</h2>
@@ -100,6 +105,7 @@ details summary{cursor:pointer;color:#a8c9df}details[open]{margin-bottom:7px}
     <button type="button" data-cut="turnpike">Test Turnpike closure</button>
   </section>
 </aside></div>
+<script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 // ---------- grid over lon -81.2..-79.9, lat 24.9..26.4 ----------
 const LON0=-81.2,LON1=-79.9,LAT0=24.9,LAT1=26.4,STEP=0.005;
@@ -200,6 +206,7 @@ let level=3,Da=0.1,Db=0.02,evacuated=0,injected=0,stranded=0,t=0,running=true;
 const ft=0.3048;
 const Dx=new Int32Array(N),nxt=new Int32Array(N);
 function computeFlood(){ // road deck sits ~0.8 m above ground; capacity fades as water approaches
+  lastGeoStep=-1;
   manuallyClosed.fill(0);
   for(const id of activeClosures)for(const i of CLOSURES[id].cells)manuallyClosed[i]=1;
   const lv=level*ft;
@@ -257,21 +264,22 @@ function focusMap(view){
   cv.height=view.height;
   $('regionalView').setAttribute?.('aria-pressed',String(view===regionalView));
   $('miamiView').setAttribute?.('aria-pressed',String(view===miamiView));
+  if(geoMap)geoMap.jumpTo(mapCamera());
   draw();
 }
 function $(id){return document.getElementById(id)}
 function draw(){
   const d=img.data,lv=level*ft;
+  if(!geoReady){
   for(let i=0;i<N;i++){let r,g,b;
     if(water[i]){r=10;g=58;b=85}
     else if(elev[i]<lv){r=24;g=208;b=255;if(!road[i]){r=18;g=140;b=190}}
     else{const e=Math.min(1,(elev[i]-lv)/5);r=38+e*20;g=62+e*40;b=48+e*10}
     if(road[i]&&!water[i]&&elev[i]+0.8>=lv){r=136;g=149;b=163}
     d[i*4]=r;d[i*4+1]=g;d[i*4+2]=b;d[i*4+3]=255}
-  let cong=0;
   for(const i of roadIdx){
     const v=B[i];
-    if(open[i]&&v>0.02){const s=Math.min(1,v/0.5);d[i*4]=255;d[i*4+1]=Math.round(138-s*96);d[i*4+2]=Math.round(31-s*0);if(v>0.25)cong++}
+    if(open[i]&&v>0.02){const s=Math.min(1,v/0.5);d[i*4]=255;d[i*4+1]=Math.round(138-s*96);d[i*4+2]=Math.round(31-s*0)}
     if(exit[i]&&open[i]){d[i*4]=61;d[i*4+1]=220;d[i*4+2]=106}
   }
   for(const o of origins){const x=o.i%W,y=(o.i/W)|0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const j=idx(x+dx,y+dy);d[j*4]=255;d[j*4+1]=210;d[j*4+2]=63}}
@@ -280,8 +288,10 @@ function draw(){
   }
   const {x,y,width,height}=mapView;
   ctx.putImageData(img,-x,-y,x,y,width,height);
+  }
+  if(geoReady&&t!==lastGeoStep&&(t===0||t%30===0||!running))updateGeoOverlay();
   // metrics
-  let fl=0,capSum=0;for(const i of roadIdx){if(flooded[i])fl++;capSum+=cap[i]}
+  let fl=0,capSum=0,cong=0;for(const i of roadIdx){if(flooded[i])fl++;if(open[i]&&B[i]>0.25)cong++;capSum+=cap[i]}
   $('m1').textContent=fl+' / '+roadIdx.length;
   $('m2').textContent=(100*capSum/roadIdx.length).toFixed(0)+'%';
   $('m3').textContent=cong;
@@ -450,10 +460,91 @@ $('irmaLo').onclick=()=>preset(4);$('irmaHi').onclick=()=>preset(6);
 $('useLive').onclick=()=>{if(liveFt===null)return;$('lvl').value=Math.min(12,Math.max(0,liveFt));$('lvl').oninput({target:$('lvl')})};
 if($('refresh'))$('refresh').onclick=()=>loadLive(true);
 const CAMERAS={
-  tuttle:{source:'https://fl511.com/tooltip/Cameras/404',image:'https://fl511.com/map/Cctv/404'},
-  macarthur:{source:'https://www.jamjumper.com/cam.php?cam=i395-east-of-biscayne-boulevard-miami',image:'https://fl511.com/map/Cctv/5425'},
-  interchange:{source:'https://www.jamjumper.com/cam.php?cam=i395-i-95-sr-836-miami',image:'https://fl511.com/map/Cctv/5426'},
+  tuttle:{name:'I-195 · Biscayne Blvd',position:[-80.187,25.812],source:'https://fl511.com/tooltip/Cameras/404',image:'https://fl511.com/map/Cctv/404'},
+  macarthur:{name:'I-395 · Biscayne Blvd',position:[-80.186,25.786],source:'https://www.jamjumper.com/cam.php?cam=i395-east-of-biscayne-boulevard-miami',image:'https://fl511.com/map/Cctv/5425'},
+  interchange:{name:'I-395 · I-95 / SR-836',position:[-80.207,25.786],source:'https://www.jamjumper.com/cam.php?cam=i395-i-95-sr-836-miami',image:'https://fl511.com/map/Cctv/5426'},
 };
+let geoMap=null,geoReady=false,lastGeoStep=-1;
+const cellPosition=i=>[LON0+(i%W)*STEP,LAT1-Math.floor(i/W)*STEP];
+const geoRoadSegments=[];
+for(const path of Object.values(ROADS)){
+  for(let n=1;n<path.length;n++){
+    const [startLon,startLat]=path[n-1],dx=path[n][0]-startLon,dy=path[n][1]-startLat;
+    const pieces=Math.max(1,Math.ceil(Math.hypot(dx,dy)/(STEP*0.6)));
+    for(let j=0;j<pieces;j++){
+      const start=j/pieces,end=(j+1)/pieces,mid=(start+end)/2;
+      const x=gx(startLon+dx*mid),y=gy(startLat+dy*mid);
+      if(x<0||x>=W||y<0||y>=H)continue;
+      const cell=nearestRoad(x,y);
+      if(cell<0)continue;
+      const coordinates=[[startLon+dx*start,startLat+dy*start],[startLon+dx*end,startLat+dy*end]];
+      geoRoadSegments.push({cell,coordinates});
+    }
+  }
+}
+const geoFeature=(geometry,kind)=>({type:'Feature',geometry,properties:{kind}});
+const geoCollection=features=>({type:'FeatureCollection',features});
+function mapCamera(){
+  return mapView===miamiView?{center:[-80.199,25.766],zoom:11.35}:{center:[-80.48,25.72],zoom:9.15};
+}
+function updateGeoOverlay(){
+  const segments={road:[],flood:[],flow:[],jam:[],closure:[]};
+  for(const {cell,coordinates} of geoRoadSegments){
+    const kind=manuallyClosed[cell]?'closure':flooded[cell]?'flood':B[cell]>0.25?'jam':B[cell]>0.02?'flow':'road';
+    segments[kind].push(coordinates);
+  }
+  const features=Object.entries(segments).map(([kind,coordinates])=>geoFeature({type:'MultiLineString',coordinates},kind));
+  for(const {i} of origins)features.push(geoFeature({type:'Point',coordinates:cellPosition(i)},'origin'));
+  for(const i of roadIdx)if(exit[i]&&open[i])features.push(geoFeature({type:'Point',coordinates:cellPosition(i)},'exit'));
+  geoMap.getSource('simulation').setData(geoCollection(features));
+  lastGeoStep=t;
+}
+function initGeoMap(){
+  if(!globalThis.maplibregl)return;
+  try{
+    geoMap=new maplibregl.Map({
+      container:'geoMap',style:'https://tiles.openfreemap.org/styles/dark',
+      ...mapCamera(),maxZoom:17,minZoom:6
+    });
+    geoMap.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+    geoMap.once('load',()=>{
+      geoMap.addSource('simulation',{type:'geojson',data:geoCollection([])});
+      geoMap.addLayer({id:'simulated-roads',type:'line',source:'simulation',
+        filter:['==',['geometry-type'],'LineString'],
+        layout:{'line-cap':'round','line-join':'round'},
+        paint:{
+          'line-color':['match',['get','kind'],'flood','#24caff','flow','#ffb454','jam','#ff514f','closure','#ff5a9b','#7c95a1'],
+          'line-width':['match',['get','kind'],'closure',6,'jam',4,'flow',3,2],
+          'line-opacity':['match',['get','kind'],'road',0.44,'flood',0.69,0.98]
+        }});
+      geoMap.addLayer({id:'simulated-origins-and-exits',type:'circle',source:'simulation',
+        filter:['==',['geometry-type'],'Point'],paint:{
+          'circle-color':['match',['get','kind'],'origin','#ffd23f','#49dca3'],
+          'circle-radius':['match',['get','kind'],'origin',5,3],
+          'circle-stroke-color':'#101925','circle-stroke-width':1.5
+        }});
+      for(const [id,camera] of Object.entries(CAMERAS)){
+        const marker=document.createElement('button');
+        marker.type='button';
+        marker.className='camera-pin';
+        marker.textContent='CAM';
+        marker.title='FDOT camera · '+camera.name;
+        marker.onclick=()=>{
+          $('cameraSelect').value=id;
+          loadCamera();
+          $('cameraSelect').scrollIntoView?.({block:'nearest'});
+        };
+        new maplibregl.Marker({element:marker}).setLngLat(camera.position).addTo(geoMap);
+        marker.setAttribute('aria-label',marker.title);
+      }
+      geoReady=true;
+      $('map').classList.add('geo-ready');
+      updateGeoOverlay();
+    });
+  }catch{
+    geoMap=null;
+  }
+}
 function loadCamera(){
   const camera=CAMERAS[$('cameraSelect').value]||CAMERAS.tuttle;
   const frame=$('cameraFrame'),status=$('cameraStatus');
@@ -473,5 +564,6 @@ function loadCamera(){
 $('cameraSelect').onchange=loadCamera;
 $('cameraRefresh').onclick=loadCamera;
 resetState();renderAccess();loadLive();
+if(typeof window!=='undefined')window.addEventListener('DOMContentLoaded',initGeoMap,{once:true});
 (function loop(){if(running)for(let s=0;s<6;s++)step();draw();requestAnimationFrame(loop)})();
 </script></body></html>
