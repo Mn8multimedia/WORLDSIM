@@ -7,11 +7,14 @@ import os
 import re
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Annotated, Literal
 
 import anthropic
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from pydantic import AnyHttpUrl, BaseModel, Field, StrictStr
 from tavily import TavilyClient
 
 ROOT = Path(__file__).resolve().parent
@@ -38,27 +41,78 @@ Return ONLY a JSON object with these keys:
 Only use facts present in the results. If nothing relevant is found, say so in headline and use 0."""
 
 
-def parse_json_object(text: str) -> dict:
-    """Return the first JSON object found in text (tolerates prose or code fences around it)."""
+# ---- schema: nothing reaches the cache, the snapshot or the UI unless it validates ----
+class FeedClosure(BaseModel):
+    road: StrictStr
+    note: StrictStr
+
+
+class Feed(BaseModel):
+    # strict float (no strings), finite, and a physically plausible range for this model
+    water_above_normal_ft: Annotated[float, Field(strict=True, allow_inf_nan=False, ge=0, le=30)]
+    headline: StrictStr
+    advisories: list[StrictStr] = Field(max_length=10)
+    closures: list[FeedClosure] = Field(max_length=12)
+    confidence: Literal["low", "medium", "high"]
+
+
+class FeedSource(BaseModel):
+    title: StrictStr
+    url: AnyHttpUrl
+
+
+class FeedSnapshot(Feed):
+    sources: list[FeedSource] = Field(default_factory=list)
+    fetched: StrictStr
+
+
+def parse_json_object(text: str, schema: type[BaseModel] | None = None) -> dict:
+    """First JSON object in text (tolerates prose/code fences) that also satisfies `schema`, if given."""
     dec = json.JSONDecoder()
     for m in re.finditer(r"\{", text):
         try:
             obj, _ = dec.raw_decode(text[m.start():])
-            if isinstance(obj, dict):
-                return obj
         except ValueError:
             continue
-    raise ValueError("no JSON object in model output")
+        if not isinstance(obj, dict):
+            continue
+        if schema is None:
+            return obj
+        try:
+            return schema.model_validate(obj).model_dump()
+        except ValueError:  # pydantic ValidationError is a ValueError
+            continue
+    raise ValueError("no matching JSON object in model output")
 
 
 def load_snapshot(error: str) -> dict | None:
+    """Last good snapshot, or None if missing/corrupt/invalid. Never raises."""
     try:
-        data = json.loads(SNAPSHOT.read_text(encoding="utf8"))
+        data = FeedSnapshot.model_validate_json(SNAPSHOT.read_bytes()).model_dump(mode="json")
     except Exception:
         return None
-    data["snapshot"] = True
-    data["error"] = error
-    return data
+    return {**data, "snapshot": True, "error": error}
+
+
+def save_snapshot(data: dict) -> None:
+    """Atomic: write a temp file in the same folder, then replace. A crash keeps the old snapshot."""
+    SNAPSHOT.parent.mkdir(exist_ok=True)
+    pending = None
+    try:
+        with NamedTemporaryFile("w", encoding="utf8", dir=SNAPSHOT.parent, delete=False, suffix=".tmp") as fh:
+            pending = Path(fh.name)
+            json.dump(data, fh, allow_nan=False)
+        pending.replace(SNAPSHOT)
+        pending = None
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
+
+
+def degraded(error: str) -> dict:
+    # water_above_normal_ft is None (not 0): the UI must not offer to apply a placeholder level
+    return {"error": error, "degraded": True, "water_above_normal_ft": None, "headline": "Live feed unavailable",
+            "advisories": [], "closures": [], "sources": [], "confidence": "low"}
 
 
 @app.get("/")
@@ -85,19 +139,16 @@ def live(refresh: bool = False):
             messages=[{"role": "user", "content": PROMPT + "\n\nRESULTS:\n" + "\n\n".join(results)}],
         )
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
-        data = parse_json_object(text)
-        data["sources"] = sources[:8]
-        data["fetched"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        data = FeedSnapshot.model_validate({
+            **parse_json_object(text, Feed),
+            "sources": sources[:8],
+            "fetched": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }).model_dump(mode="json")
         _cache.update(t=time.time(), data=data)
         try:
-            SNAPSHOT.parent.mkdir(exist_ok=True)
-            SNAPSHOT.write_text(json.dumps(data), encoding="utf8")
+            save_snapshot(data)
         except OSError:
             pass
         return data
-    except Exception as e:  # keep the demo alive without live data
-        snap = load_snapshot(str(e))
-        if snap:
-            return snap
-        return {"error": str(e), "water_above_normal_ft": 0, "headline": "Live feed unavailable",
-                "advisories": [], "closures": [], "sources": [], "confidence": "low"}
+    except Exception as e:  # keep the demo alive; invalid output never replaces the last good snapshot
+        return load_snapshot(str(e)) or degraded(str(e))

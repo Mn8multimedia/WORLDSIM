@@ -9,7 +9,7 @@ Format: `ID | owner | status | task | acceptance`
 | T3 | human | todo | Provide Enkai worldsim/miami source or elevation/coastline export (Cloudflare blocks bots) | Files placed in `data/` or link shared |
 | T4 | claude-code | todo (depends on T12) | Swap synthetic terrain for real data from T3/T12 (or embed worldsim) | Elevation/coastline from real source; caveat text updated |
 | T5 | claude-code | merged into T15 | Add "first chokepoints" ranked table + route labels on map | Table lists top 5 jam cells/roads per scenario |
-| T6 | codex | todo | Independent code review of `evac/` (correctness, mass conservation, edge cases); write findings only, no edits to shared files | Report in `reports/codex/` |
+| T6 | codex | done (report on branch agent/codex/t6-review in the WORLDSIM clone; not yet merged here) | Independent code review of `evac/` (correctness, mass conservation, edge cases); write findings only, no edits to shared files | Report in `reports/codex/` |
 | T7 | gemini-antigravity | todo | Research official Miami-Dade evacuation zones/routes/lane capacities; cite sources | Report with URLs and numbers; no invented values |
 | T8 | claude-code | todo | Use Tavily research/extract to ground road capacities and zone populations (cited) | Constants in code cite a source in comments |
 | T9 | chatgpt | todo | Draft 2-minute pitch + demo script + judge Q&A (uses PROJECT_BRIEF caveats) | `reports/chatgpt/pitch.md` (human pastes it in) |
@@ -20,3 +20,4 @@ Format: `ID | owner | status | task | acceptance`
 | T14 | claude-code | done | Demo preset: scenario button using a historical surge level cited via Tavily search/extract, source URL shown | No uncited numbers |
 | T15 | claude-code | done | Chokepoints (was T5): top 5 jam cells/roads table per run | Table per run |
 | T16 | claude-code | partial (facts file done; lane capacities and zone populations not found) | Tavily depth (part of T8): extract/research Miami-Dade zone/route facts with citations | Citations in code comments + report |
+| T17 | claude-code | done | Apply T6 findings 1-5: validate model JSON, safe snapshot (never 500, atomic write), stronger sim tests (mass balance, 10 ft, all exits closed), fix chokepoint test scope + show score, count newly flooded occupants as stranded | All tests pass, new tests cover 1-5, sweep rerun |
